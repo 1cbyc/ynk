@@ -69,12 +69,13 @@
   }
 
   async function apiFetch(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
     const resp = await fetch(`${API_BASE}${path}`, {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-      },
+      headers,
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {

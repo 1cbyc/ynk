@@ -62,6 +62,9 @@ def test_hosted_blocks_local_only_endpoints_and_bad_origins(tmp_path: Path) -> N
         assert health.status_code == 200
         assert health.json()["mode"] == "hosted"
 
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+
         for method, path in [
             ("GET", "/api/settings"),
             ("GET", "/api/history"),

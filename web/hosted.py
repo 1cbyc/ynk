@@ -92,6 +92,23 @@ class EphemeralJob:
     control: JobControl = field(default_factory=JobControl)
 
 
+def _format_hosted_error(raw_error: str | None) -> str | None:
+    if not raw_error:
+        return None
+    lower = raw_error.lower()
+    if "ynk login" in lower or "requires login" in lower or "401" in lower:
+        return (
+            "Instagram blocked anonymous access from the hosted server IP (login required). "
+            "Run `pip install ynk && ynk serve --open` locally to use your own IP and session."
+        )
+    if "rate-limit" in lower or "rate limit" in lower or "429" in lower or "please wait" in lower:
+        return (
+            "Instagram is currently rate-limiting the hosted server IP. "
+            "Wait a few minutes or run `pip install ynk && ynk serve --open` locally."
+        )
+    return raw_error
+
+
 def sanitize_public_options(options: DownloadOptions) -> DownloadOptions:
     requested_limit = options.limit if options.limit is not None else DEFAULT_PUBLIC_LIMIT
     clamped_limit = max(1, min(requested_limit, MAX_VIDEOS_PER_JOB))
@@ -277,8 +294,8 @@ class HostedJobStore:
             "current_bytes": job.current_bytes,
             "current_total_bytes": job.current_total_bytes,
             "speed_bps": job.speed_bps,
-            "error": job.error,
-            "blocked_message": job.blocked_message,
+            "error": _format_hosted_error(job.error),
+            "blocked_message": _format_hosted_error(job.blocked_message),
             "expires_in_seconds": max(0, int(job.expires_at - time.time())),
             "files": files,
         }
@@ -490,7 +507,7 @@ def register_hosted_routes(
                     "profile": p.profile.model_dump(mode="json") if p.profile else None,
                     "counts_by_source": p.counts_by_source,
                     "total_videos": p.total_videos,
-                    "error": p.error,
+                    "error": _format_hosted_error(p.error),
                     "items": [
                         {
                             "shortcode": item.shortcode,

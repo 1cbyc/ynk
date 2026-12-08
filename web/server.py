@@ -145,7 +145,14 @@ def create_app(
             if owns_archive:
                 db.close()
 
-    app = FastAPI(title="ynk", version=__version__, lifespan=_lifespan)
+    app = FastAPI(
+        title="ynk",
+        version=__version__,
+        lifespan=_lifespan,
+        docs_url=None if is_hosted else "/docs",
+        redoc_url=None if is_hosted else "/redoc",
+        openapi_url=None if is_hosted else "/openapi.json",
+    )
 
     if is_hosted:
         app.add_middleware(
