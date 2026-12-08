@@ -1,6 +1,6 @@
 {
   "name": "ynk-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local Instagram video downloader with CLI and local web UI (Node launcher for ynk)",
   "license": "MIT",
   "author": "1cbyc <https://github.com/1cbyc>",

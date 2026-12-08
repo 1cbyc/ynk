@@ -9,16 +9,19 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ynk import __version__
 from ynk.config import (
     Settings,
     get_db_path,
@@ -39,10 +42,12 @@ from ynk.core.events import EventBus, ProgressEvent
 from ynk.core.models import DownloadOptions
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
+from ynk.web.hosted import HostedJobStore, IpRateLimiter, register_hosted_routes
 from ynk.web.jobs import JobManager
 
 STATIC_DIR = Path(__file__).parent / "static"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+DEFAULT_ALLOWED_ORIGINS = ["https://ynk.nsisong.com"]
 
 
 class PreviewRequest(BaseModel):
@@ -77,14 +82,33 @@ class SettingsUpdateRequest(BaseModel):
     download_thumbnails: bool | None = None
 
 
+def _parse_allowed_origins(override: list[str] | None) -> list[str]:
+    if override is not None:
+        return override
+    raw = os.environ.get("YNK_ALLOWED_ORIGINS", "")
+    parsed = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+    return parsed or list(DEFAULT_ALLOWED_ORIGINS)
+
+
 def create_app(
     *,
     adapter: InstagramAdapter | None = None,
     archive: Archive | None = None,
     settings: Settings | None = None,
     csrf_token: str | None = None,
+    hosted_mode: bool | None = None,
+    allowed_origins: list[str] | None = None,
+    hosted_tmp_dir: Path | None = None,
+    hosted_preview_limiter: IpRateLimiter | None = None,
+    hosted_download_limiter: IpRateLimiter | None = None,
 ) -> FastAPI:
     setup_logging()
+    is_hosted = (
+        hosted_mode
+        if hosted_mode is not None
+        else os.environ.get("YNK_HOSTED_MODE", "").lower() in {"1", "true", "yes"}
+    )
+    origins = _parse_allowed_origins(allowed_origins)
     token = csrf_token or secrets.token_urlsafe(32)
     current_settings = settings or load_settings()
     owns_archive = archive is None
@@ -103,17 +127,34 @@ def create_app(
 
     bus = EventBus()
     job_manager = JobManager(active_adapter, db, current_settings, bus)
+    hosted_store: HostedJobStore | None = None
+    if is_hosted:
+        tmp_root = hosted_tmp_dir or Path(
+            os.environ.get("YNK_HOSTED_TMP_DIR", str(Path(tempfile.gettempdir()) / "ynk-hosted"))
+        )
+        hosted_store = HostedJobStore(active_adapter, current_settings, tmp_root)
 
     @contextlib.asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
+            if hosted_store is not None:
+                hosted_store.shutdown()
             job_manager.shutdown()
             if owns_archive:
                 db.close()
 
-    app = FastAPI(title="ynk", version="0.1.0", lifespan=_lifespan)
+    app = FastAPI(title="ynk", version=__version__, lifespan=_lifespan)
+
+    if is_hosted:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Content-Type", "X-Job-Token"],
+        )
 
     app.state.token = token
     app.state.settings = current_settings
@@ -121,11 +162,45 @@ def create_app(
     app.state.adapter = active_adapter
     app.state.event_bus = bus
     app.state.job_manager = job_manager
+    app.state.hosted_mode = is_hosted
+    app.state.hosted_store = hosted_store
     app.state.pending_2fa_user = None
 
     @app.middleware("http")
     async def _csrf_and_origin_guard(request: Request, call_next: Any) -> Response:
-        if request.url.path.startswith("/api/") and request.method in {
+        path = request.url.path
+        if is_hosted:
+            if request.method == "OPTIONS":
+                response_opt: Response = await call_next(request)
+                return response_opt
+            if path.startswith("/api/") and not (
+                path == "/api/health" or path.startswith("/api/public/")
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": (
+                            "Disabled in hosted mode. Run `pip install ynk && ynk serve --open` "
+                            "locally for private sessions, settings, and local archives."
+                        )
+                    },
+                )
+            if path.startswith("/api/public/") and request.method in {
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+            }:
+                hosted_origin = (request.headers.get("origin") or "").rstrip("/")
+                if hosted_origin and hosted_origin not in origins:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Cross-origin request blocked."},
+                    )
+            response_hosted: Response = await call_next(request)
+            return response_hosted
+
+        if path.startswith("/api/") and request.method in {
             "POST",
             "PUT",
             "PATCH",
@@ -150,7 +225,17 @@ def create_app(
         return response
 
     @app.get("/", response_class=HTMLResponse)
-    async def index() -> HTMLResponse:
+    async def index() -> Response:
+        if is_hosted:
+            return JSONResponse(
+                {
+                    "service": "ynk-api",
+                    "version": __version__,
+                    "mode": "hosted",
+                    "docs": "https://ynk.nsisong.com",
+                    "health": "/api/health",
+                }
+            )
         html_path = STATIC_DIR / "index.html"
         if not html_path.exists():
             return HTMLResponse("<h1>ynk</h1>", status_code=200)
@@ -159,8 +244,22 @@ def create_app(
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/health")
-    async def api_health() -> dict[str, str]:
-        return {"status": "ok", "version": "0.1.0"}
+    async def api_health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": __version__,
+            "mode": "hosted" if is_hosted else "local",
+        }
+
+    if is_hosted and hosted_store is not None:
+        register_hosted_routes(
+            app,
+            store=hosted_store,
+            adapter=active_adapter,
+            settings=current_settings,
+            preview_limiter=hosted_preview_limiter,
+            download_limiter=hosted_download_limiter,
+        )
 
     @app.post("/api/preview")
     async def api_preview(body: PreviewRequest) -> dict[str, Any]:
@@ -368,10 +467,14 @@ def create_app(
         _open_in_file_manager(target)
         return {"ok": True}
 
-    if STATIC_DIR.exists():
+    if not is_hosted and STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     return app
+
+
+def create_hosted_app() -> FastAPI:
+    return create_app(hosted_mode=True)
 
 
 def _open_in_file_manager(path: Path) -> None:

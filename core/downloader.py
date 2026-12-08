@@ -7,6 +7,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ logger = logging.getLogger("ynk.downloader")
 
 _INVALID_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _WHITESPACE_RE = re.compile(r"\s+")
-MAX_RETRIES = 3
+MAX_RETRIES = 5
 
 
 class JobControl:
@@ -148,28 +149,27 @@ def deduplicate_items(items: list[MediaItem]) -> list[MediaItem]:
     return result
 
 
-def filter_and_sort_items(items: list[MediaItem], options: DownloadOptions) -> list[MediaItem]:
-    filtered: list[MediaItem] = []
-    for item in items:
-        item_date = item.taken_at.date()
-        if options.since is not None and item_date < options.since:
-            continue
-        if options.until is not None and item_date > options.until:
-            continue
-        if (
-            options.min_duration is not None
-            and item.duration is not None
-            and item.duration < options.min_duration
-        ):
-            continue
-        if (
-            options.max_duration is not None
-            and item.duration is not None
-            and item.duration > options.max_duration
-        ):
-            continue
-        filtered.append(item)
+def _matches_filters(item: MediaItem, options: DownloadOptions) -> bool:
+    item_date = item.taken_at.date()
+    if options.since is not None and item_date < options.since:
+        return False
+    if options.until is not None and item_date > options.until:
+        return False
+    if (
+        options.min_duration is not None
+        and item.duration is not None
+        and item.duration < options.min_duration
+    ):
+        return False
+    return not (
+        options.max_duration is not None
+        and item.duration is not None
+        and item.duration > options.max_duration
+    )
 
+
+def filter_and_sort_items(items: list[MediaItem], options: DownloadOptions) -> list[MediaItem]:
+    filtered = [item for item in items if _matches_filters(item, options)]
     filtered.sort(key=lambda x: x.taken_at, reverse=not options.oldest_first)
     if options.limit is not None:
         filtered = filtered[: options.limit]
@@ -255,10 +255,89 @@ class DownloadEngine:
 
             self._emit(EventType.TARGET_STARTED, job_id, target=target.model_dump())
             try:
-                if target.kind == "profile":
-                    raw_items = list(self.adapter.iter_profile_media(target.value, sources))
-                else:
-                    raw_items = self.adapter.get_post_media(target.value)
+                for item in self._iter_target_items(target, sources, options):
+                    if not self._check_continue(ctrl, cancel_event):
+                        summary.cancelled = True
+                        break
+
+                    summary.found += 1
+                    self._emit(EventType.ITEM_DISCOVERED, job_id, target=target.value, count=1)
+
+                    dest = build_output_path(item, base_dir, template)
+                    if self.archive.has_downloaded(item.shortcode, item.slide) or dest.exists():
+                        summary.skipped += 1
+                        self._emit(
+                            EventType.ITEM_SKIPPED,
+                            job_id,
+                            shortcode=item.shortcode,
+                            slide=item.slide,
+                            filename=dest.name,
+                        )
+                        continue
+
+                    try:
+                        num_bytes = self._download_with_retries(
+                            item,
+                            dest,
+                            job_id=job_id,
+                            ctrl=ctrl,
+                            cancel_event=cancel_event,
+                        )
+                    except (RateLimitError, LoginRequiredError):
+                        raise
+                    except Exception as exc:
+                        logger.error("Failed %s (slide %d): %s", item.shortcode, item.slide, exc)
+                        self.archive.record_item(
+                            shortcode=item.shortcode,
+                            slide=item.slide,
+                            username=item.username,
+                            source=item.source.value,
+                            path=str(dest),
+                            size_bytes=0,
+                            taken_at=item.taken_at.isoformat(),
+                            status=ItemStatus.FAILED,
+                        )
+                        summary.failed += 1
+                        self._emit(
+                            EventType.ITEM_FAILED,
+                            job_id,
+                            shortcode=item.shortcode,
+                            slide=item.slide,
+                            error=str(exc),
+                        )
+                        continue
+
+                    if not self._check_continue(ctrl, cancel_event):
+                        summary.cancelled = True
+                        break
+
+                    if write_meta:
+                        _write_metadata_sidecar(item, dest)
+                    if get_thumbs and item.thumbnail_url:
+                        _download_thumbnail(
+                            self.adapter, item.thumbnail_url, dest.with_suffix(".jpg")
+                        )
+
+                    self.archive.record_item(
+                        shortcode=item.shortcode,
+                        slide=item.slide,
+                        username=item.username,
+                        source=item.source.value,
+                        path=str(dest),
+                        size_bytes=num_bytes,
+                        taken_at=item.taken_at.isoformat(),
+                        status=ItemStatus.DOWNLOADED,
+                    )
+                    summary.downloaded += 1
+                    summary.total_bytes += num_bytes
+                    self._emit(
+                        EventType.ITEM_DOWNLOADED,
+                        job_id,
+                        shortcode=item.shortcode,
+                        slide=item.slide,
+                        filename=dest.name,
+                        bytes=num_bytes,
+                    )
             except (RateLimitError, LoginRequiredError) as exc:
                 summary.blocked = True
                 summary.error = str(exc)
@@ -270,93 +349,6 @@ class DownloadEngine:
                 summary.error = str(exc)
                 summary.failed += 1
                 continue
-
-            items = filter_and_sort_items(deduplicate_items(raw_items), options)
-            summary.found += len(items)
-            self._emit(EventType.ITEM_DISCOVERED, job_id, target=target.value, count=len(items))
-
-            for item in items:
-                if not self._check_continue(ctrl, cancel_event):
-                    summary.cancelled = True
-                    break
-
-                dest = build_output_path(item, base_dir, template)
-                if self.archive.has_downloaded(item.shortcode, item.slide) or dest.exists():
-                    summary.skipped += 1
-                    self._emit(
-                        EventType.ITEM_SKIPPED,
-                        job_id,
-                        shortcode=item.shortcode,
-                        slide=item.slide,
-                        filename=dest.name,
-                    )
-                    continue
-
-                try:
-                    num_bytes = self._download_with_retries(
-                        item,
-                        dest,
-                        job_id=job_id,
-                        ctrl=ctrl,
-                        cancel_event=cancel_event,
-                    )
-                except (RateLimitError, LoginRequiredError) as exc:
-                    summary.blocked = True
-                    summary.error = str(exc)
-                    summary.status = JobStatus.BLOCKED
-                    self._emit(EventType.BLOCKED, job_id, message=str(exc))
-                    return summary
-                except Exception as exc:
-                    logger.error("Failed %s (slide %d): %s", item.shortcode, item.slide, exc)
-                    self.archive.record_item(
-                        shortcode=item.shortcode,
-                        slide=item.slide,
-                        username=item.username,
-                        source=item.source.value,
-                        path=str(dest),
-                        size_bytes=0,
-                        taken_at=item.taken_at.isoformat(),
-                        status=ItemStatus.FAILED,
-                    )
-                    summary.failed += 1
-                    self._emit(
-                        EventType.ITEM_FAILED,
-                        job_id,
-                        shortcode=item.shortcode,
-                        slide=item.slide,
-                        error=str(exc),
-                    )
-                    continue
-
-                if not self._check_continue(ctrl, cancel_event):
-                    summary.cancelled = True
-                    break
-
-                if write_meta:
-                    _write_metadata_sidecar(item, dest)
-                if get_thumbs and item.thumbnail_url:
-                    _download_thumbnail(self.adapter, item.thumbnail_url, dest.with_suffix(".jpg"))
-
-                self.archive.record_item(
-                    shortcode=item.shortcode,
-                    slide=item.slide,
-                    username=item.username,
-                    source=item.source.value,
-                    path=str(dest),
-                    size_bytes=num_bytes,
-                    taken_at=item.taken_at.isoformat(),
-                    status=ItemStatus.DOWNLOADED,
-                )
-                summary.downloaded += 1
-                summary.total_bytes += num_bytes
-                self._emit(
-                    EventType.ITEM_DOWNLOADED,
-                    job_id,
-                    shortcode=item.shortcode,
-                    slide=item.slide,
-                    filename=dest.name,
-                    bytes=num_bytes,
-                )
 
         if summary.cancelled:
             summary.status = JobStatus.CANCELLED
@@ -378,6 +370,34 @@ class DownloadEngine:
             total_bytes=summary.total_bytes,
         )
         return summary
+
+    def _iter_target_items(
+        self,
+        target: Target,
+        sources: set[Source],
+        options: DownloadOptions,
+    ) -> Iterator[MediaItem]:
+        if target.kind == "profile" and not options.oldest_first:
+            seen: set[tuple[str, int]] = set()
+            yielded = 0
+            for item in self.adapter.iter_profile_media(target.value, sources):
+                key = (item.shortcode, item.slide)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if not _matches_filters(item, options):
+                    continue
+                yield item
+                yielded += 1
+                if options.limit is not None and yielded >= options.limit:
+                    break
+            return
+
+        if target.kind == "profile":
+            raw_items = list(self.adapter.iter_profile_media(target.value, sources))
+        else:
+            raw_items = self.adapter.get_post_media(target.value)
+        yield from filter_and_sort_items(deduplicate_items(raw_items), options)
 
     def _download_with_retries(
         self,

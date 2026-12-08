@@ -4,6 +4,7 @@ import contextlib
 import logging
 import os
 import threading
+import time
 from collections.abc import Callable, Iterable, Iterator
 from datetime import timezone
 from pathlib import Path
@@ -105,7 +106,7 @@ class InstaloaderAdapter:
             save_metadata=False,
             compress_json=False,
             quiet=True,
-            max_connection_attempts=1,
+            max_connection_attempts=3,
         )
         self._username: str | None = None
         if session_username:
@@ -171,7 +172,7 @@ class InstaloaderAdapter:
             save_metadata=False,
             compress_json=False,
             quiet=True,
-            max_connection_attempts=1,
+            max_connection_attempts=3,
         )
 
     def _save_session(self, username: str, session_file: Path | None = None) -> None:
@@ -185,6 +186,8 @@ class InstaloaderAdapter:
     def _load_profile(self, username: str) -> Any:
         try:
             profile = instaloader.Profile.from_username(self._loader.context, username)
+        except ProfileNotExistsException as exc:
+            profile = self._load_profile_via_usernameinfo(username, exc)
         except Exception as exc:
             self._translate_exception(exc)
         if profile.is_private and not profile.followed_by_viewer:
@@ -192,6 +195,25 @@ class InstaloaderAdapter:
                 f"Profile '@{username}' is private and not followed by the current account."
             )
         return profile
+
+    def _load_profile_via_usernameinfo(self, username: str, original_exc: Exception) -> Any:
+        if not self._loader.context.is_logged_in:
+            self._translate_exception(original_exc)
+        try:
+            payload = self._loader.context.get_iphone_json(
+                f"api/v1/users/{username}/usernameinfo/",
+                params={},
+            )
+            user_data = payload.get("user") if isinstance(payload, dict) else None
+            pk = user_data.get("pk") if isinstance(user_data, dict) else None
+            if not isinstance(pk, (int, str)):
+                self._translate_exception(original_exc)
+                raise original_exc
+            return instaloader.Profile.from_id(self._loader.context, int(pk))
+        except AdapterError:
+            raise
+        except Exception as exc:
+            self._translate_exception(exc)
 
     def get_profile(self, username: str) -> ProfileInfo:
         profile = self._load_profile(username)
@@ -226,11 +248,11 @@ class InstaloaderAdapter:
 
             try:
                 if source == Source.POSTS:
-                    for post in profile.get_posts():
+                    for post in self._iter_resilient(profile.get_posts()):
                         yield from self._extract_post_videos(post, Source.POSTS, profile.username)
                     if hasattr(profile, "get_igtv_posts"):
                         try:
-                            for post in profile.get_igtv_posts():
+                            for post in self._iter_resilient(profile.get_igtv_posts()):
                                 yield from self._extract_post_videos(
                                     post, Source.POSTS, profile.username
                                 )
@@ -238,12 +260,12 @@ class InstaloaderAdapter:
                             logger.debug("IGTV fetch skipped for %s: %s", username, igtv_exc)
                 elif source == Source.REELS:
                     if hasattr(profile, "get_reels"):
-                        for post in profile.get_reels():
+                        for post in self._iter_resilient(profile.get_reels()):
                             yield from self._extract_post_videos(
                                 post, Source.REELS, profile.username
                             )
                 elif source == Source.TAGGED:
-                    for post in profile.get_tagged_posts():
+                    for post in self._iter_resilient(profile.get_tagged_posts()):
                         yield from self._extract_post_videos(post, Source.TAGGED, profile.username)
                 elif source == Source.STORIES:
                     for story in self._loader.get_stories(userids=[profile.userid]):
@@ -311,25 +333,27 @@ class InstaloaderAdapter:
         on_progress: Callable[[int, int | None], None] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> int:
-        session = self._loader.context._session
         try:
-            response = session.get(url, stream=True, timeout=60)
-            if response.status_code == 429:
-                raise RateLimitError("Instagram returned HTTP 429 (rate limited).")
-            if response.status_code == 401:
-                raise LoginRequiredError("Instagram returned HTTP 401 (login required).")
-            response.raise_for_status()
-            total_header = response.headers.get("Content-Length")
-            total_bytes = int(total_header) if total_header and total_header.isdigit() else None
-            written = 0
-            with dest_path.open("wb") as handle:
-                for chunk in response.iter_content(chunk_size=65536):
-                    if chunk:
-                        handle.write(chunk)
-                        written += len(chunk)
-                        if on_progress is not None:
-                            on_progress(written, total_bytes)
-            return written
+            with self._loader.context.get_anonymous_session() as session:
+                response = session.get(url, stream=True, timeout=60)
+                if response.status_code == 429:
+                    raise RateLimitError("Instagram returned HTTP 429 (rate limited).")
+                if response.status_code == 401:
+                    raise LoginRequiredError("Instagram returned HTTP 401 (login required).")
+                response.raise_for_status()
+                total_header = response.headers.get("Content-Length")
+                total_bytes = int(total_header) if total_header and total_header.isdigit() else None
+                written = 0
+                with dest_path.open("wb") as handle:
+                    for chunk in response.iter_content(chunk_size=65536):
+                        if cancel_event is not None and cancel_event.is_set():
+                            break
+                        if chunk:
+                            handle.write(chunk)
+                            written += len(chunk)
+                            if on_progress is not None:
+                                on_progress(written, total_bytes)
+                return written
         except AdapterError:
             raise
         except Exception as exc:
@@ -385,6 +409,63 @@ class InstaloaderAdapter:
                 post_url=post_url,
                 is_carousel=False,
             )
+
+    def _iter_resilient(self, iterator: Iterator[Any]) -> Iterator[Any]:
+        retry_delays = (5.0, 10.0, 20.0, 30.0, 45.0)
+        while True:
+            attempt = 0
+            while True:
+                try:
+                    item = next(iterator)
+                    break
+                except StopIteration:
+                    return
+                except Exception as exc:
+                    if not self._is_transient_network_error(exc) or attempt >= len(retry_delays):
+                        raise
+                    delay = retry_delays[attempt]
+                    attempt += 1
+                    logger.warning(
+                        "Transient pagination error (retry %d/%d in %.0fs): %s",
+                        attempt,
+                        len(retry_delays),
+                        delay,
+                        exc,
+                    )
+                    time.sleep(delay)
+            yield item
+
+    @staticmethod
+    def _is_transient_network_error(exc: Exception) -> bool:
+        if isinstance(
+            exc,
+            (
+                TooManyRequestsException,
+                LoginRequiredException,
+                PrivateProfileNotFollowedException,
+                ProfileNotExistsException,
+                QueryReturnedNotFoundException,
+            ),
+        ):
+            return False
+        msg = str(exc).lower()
+        blocked_tokens = ("429", "401", "login", "checkpoint", "please wait", "rate")
+        if any(token in msg for token in blocked_tokens):
+            return False
+        return any(
+            token in msg
+            for token in (
+                "nameresolutionerror",
+                "failed to resolve",
+                "nodename nor servname",
+                "connection aborted",
+                "connection reset",
+                "timed out",
+                "read timeout",
+                "temporary failure in name resolution",
+                "remote disconnected",
+            )
+        )
 
     def _translate_exception(self, exc: Exception) -> None:
         if isinstance(exc, TooManyRequestsException):
