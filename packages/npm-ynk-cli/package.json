@@ -7,7 +7,7 @@
   "homepage": "https://ynk.nsisong.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/1cbyc/ynk.git",
+    "url": "git+https://github.com/1cbyc/ynk.git",
     "directory": "packages/npm-ynk-cli"
   },
   "bugs": {

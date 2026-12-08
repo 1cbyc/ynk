@@ -4,10 +4,21 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Which registries to publish to
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - pypi
+          - npm
 
 jobs:
   publish-pypi-ynk:
     name: Publish ynk to PyPI
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'pypi'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -29,6 +40,7 @@ jobs:
 
   publish-pypi-ynk-cli:
     name: Publish ynk-cli to PyPI
+    if: github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'pypi'
     needs: publish-pypi-ynk
     runs-on: ubuntu-latest
     environment:
@@ -51,6 +63,7 @@ jobs:
 
   publish-npm-ynk-cli:
     name: Publish ynk-cli to npm
+    if: always() && (github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'npm') && (needs.publish-pypi-ynk.result == 'success' || needs.publish-pypi-ynk.result == 'skipped')
     needs: publish-pypi-ynk
     runs-on: ubuntu-latest
     permissions:
