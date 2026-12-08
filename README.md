@@ -99,13 +99,13 @@ Exit codes: `0` = ok, `1` = partial failure, `2` = bad input, `3` = blocked or l
 
 ### Other commands
 
-- `ynk login <username>` — Interactive login with 2FA support. Never stores your password; saves only the session file with `0600` permissions.
-- `ynk logout` — Remove the saved session file.
-- `ynk whoami` — Show the currently logged-in username.
-- `ynk sync` — Re-run all previously downloaded profiles to fetch only new videos.
-- `ynk history [--limit 20]` — Show past jobs.
-- `ynk serve [--port 8765] [--host 127.0.0.1] [--open]` — Start the local web UI.
-- `ynk config show` / `ynk config set KEY VALUE` — Inspect or update saved settings.
+- `ynk login <username>`: Interactive login with 2FA support. Never stores your password; saves only the session file with `0600` permissions.
+- `ynk logout`: Remove the saved session file.
+- `ynk whoami`: Show the currently logged-in username.
+- `ynk sync`: Re-run all previously downloaded profiles to fetch only new videos.
+- `ynk history [--limit 20]`: Show past jobs.
+- `ynk serve [--port 8765] [--host 127.0.0.1] [--open]`: Start the local web UI.
+- `ynk config show` / `ynk config set KEY VALUE`: Inspect or update saved settings.
 
 ## Troubleshooting
 

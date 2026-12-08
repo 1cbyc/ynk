@@ -1,4 +1,4 @@
-// ynk.nsisong.com — Built by github.com/1cbyc
+// ynk.nsisong.com | Built by github.com/1cbyc
 
 const THEME_KEY = "ynk-site-theme";
 
