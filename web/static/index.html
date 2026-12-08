@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="ynk-token" content="__YNK_TOKEN__" />
+  <title>ynk — Local Instagram Video Downloader</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M9 24h14' stroke='%23E1306C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11" />
+            <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+            <path d="M5 19.5h14" />
+          </svg>
+        </span>
+        <span class="logo">ynk</span>
+        <span class="tagline">Local Instagram video archiver</span>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="connection-status" class="conn-badge" title="Live event stream status">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span class="conn-label">Connecting</span>
+        </span>
+        <button id="session-pill" type="button" class="pill pill-muted pill-interactive" title="Manage Instagram session">
+          Anonymous
+        </button>
+        <button id="btn-theme" type="button" class="icon-btn" aria-label="Toggle color theme" title="Toggle light or dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="col-primary">
+      <section class="panel" id="input-section" aria-labelledby="composer-heading">
+        <div class="panel-head">
+          <div>
+            <h1 id="composer-heading">Download videos</h1>
+            <p class="subtitle">Paste usernames, profile links, or individual reel and post URLs.</p>
+          </div>
+          <button id="btn-open-root" type="button" class="btn btn-ghost btn-sm" title="Open downloads folder">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            </svg>
+            <span>Open folder</span>
+          </button>
+        </div>
+
+        <div class="field">
+          <div class="field-top">
+            <label for="inputs-box" class="label">Targets</label>
+            <button id="btn-clear-input" type="button" class="text-btn hidden">Clear</button>
+          </div>
+          <textarea
+            id="inputs-box"
+            rows="4"
+            spellcheck="false"
+            placeholder="natgeo, @nasa&#10;https://www.instagram.com/reel/SHORTCODE/"
+          ></textarea>
+          <div class="field-hint">Separate multiple targets with spaces, commas, or new lines. Press <kbd>⌘</kbd><kbd>↵</kbd> to download.</div>
+        </div>
+
+        <fieldset class="sources-fieldset">
+          <legend class="label">Sources</legend>
+          <div class="sources-row">
+            <label class="chip-check">
+              <input type="checkbox" id="src-posts" checked />
+              <span>Posts</span>
+            </label>
+            <label class="chip-check">
+              <input type="checkbox" id="src-reels" checked />
+              <span>Reels</span>
+            </label>
+            <label class="chip-check">
+              <input type="checkbox" id="src-tagged" />
+              <span>Tagged</span>
+            </label>
+            <label class="chip-check chip-locked" id="wrap-stories" title="Log in to download Stories">
+              <input type="checkbox" id="src-stories" disabled />
+              <svg class="lock-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span>Stories</span>
+            </label>
+            <label class="chip-check chip-locked" id="wrap-highlights" title="Log in to download Highlights">
+              <input type="checkbox" id="src-highlights" disabled />
+              <svg class="lock-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span>Highlights</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <details class="filters" id="filters-details">
+          <summary class="filters-summary">
+            <span>Filters &amp; order</span>
+            <span id="filters-count" class="count-badge hidden">0</span>
+          </summary>
+          <div class="filters-grid">
+            <label class="input-group">
+              <span>Since</span>
+              <input type="date" id="flt-since" />
+            </label>
+            <label class="input-group">
+              <span>Until</span>
+              <input type="date" id="flt-until" />
+            </label>
+            <label class="input-group">
+              <span>Limit (videos)</span>
+              <input type="number" id="flt-limit" min="1" inputmode="numeric" placeholder="No limit" />
+            </label>
+            <label class="input-group">
+              <span>Min duration (s)</span>
+              <input type="number" id="flt-min-dur" min="0" step="1" inputmode="numeric" placeholder="0" />
+            </label>
+            <label class="input-group">
+              <span>Max duration (s)</span>
+              <input type="number" id="flt-max-dur" min="0" step="1" inputmode="numeric" placeholder="Any" />
+            </label>
+            <label class="check-inline">
+              <input type="checkbox" id="flt-oldest" />
+              <span>Oldest first</span>
+            </label>
+          </div>
+        </details>
+
+        <div class="composer-actions">
+          <button id="btn-preview" type="button" class="btn btn-secondary">Preview</button>
+          <button id="btn-download" type="button" class="btn btn-primary">Download videos</button>
+        </div>
+        <div id="input-error" class="alert alert-error hidden" role="alert"></div>
+      </section>
+
+      <section class="panel hidden" id="preview-section" aria-labelledby="preview-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="preview-heading">Preview</h2>
+            <p id="preview-summary" class="subtitle"></p>
+          </div>
+          <div class="actions">
+            <button id="btn-preview-download" type="button" class="btn btn-primary btn-sm">Download all</button>
+            <button id="btn-preview-close" type="button" class="btn btn-ghost btn-sm">Dismiss</button>
+          </div>
+        </div>
+        <div id="preview-list" class="stack"></div>
+      </section>
+    </div>
+
+    <div class="col-secondary">
+      <section class="panel panel-rail" aria-label="Jobs, history, and settings">
+        <div class="tabs" role="tablist" aria-label="Workspace sections">
+          <button type="button" class="tab is-active" role="tab" id="tab-btn-queue" aria-selected="true" aria-controls="tab-queue" data-tab="queue">
+            <span>Queue</span>
+            <span id="badge-queue" class="tab-badge hidden">0</span>
+          </button>
+          <button type="button" class="tab" role="tab" id="tab-btn-history" aria-selected="false" aria-controls="tab-history" data-tab="history">
+            <span>History</span>
+            <span id="badge-history" class="tab-badge hidden">0</span>
+          </button>
+          <button type="button" class="tab" role="tab" id="tab-btn-settings" aria-selected="false" aria-controls="tab-settings" data-tab="settings">
+            <span>Settings</span>
+          </button>
+        </div>
+
+        <div id="tab-queue" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-queue">
+          <div class="rail-toolbar">
+            <span class="muted">Live download queue</span>
+            <button id="btn-clear-finished" type="button" class="text-btn hidden">Clear finished</button>
+          </div>
+          <div id="jobs-list" class="stack"></div>
+        </div>
+
+        <div id="tab-history" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-history">
+          <div class="rail-toolbar">
+            <span class="muted">Recent download jobs</span>
+            <button id="btn-refresh-history" type="button" class="text-btn">Refresh</button>
+          </div>
+          <div id="history-list" class="stack"></div>
+        </div>
+
+        <div id="tab-settings" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-settings">
+          <div class="settings-stack">
+            <div class="settings-block">
+              <h2>Instagram session</h2>
+              <div id="login-status-card" class="status-box">Not logged in (anonymous mode).</div>
+              <form id="login-form" class="stack-sm">
+                <label class="input-group">
+                  <span>Username</span>
+                  <input type="text" id="login-user" autocomplete="username" placeholder="your_username" required />
+                </label>
+                <label class="input-group">
+                  <span>Password</span>
+                  <input type="password" id="login-pass" autocomplete="current-password" required />
+                </label>
+                <div class="actions">
+                  <button id="btn-login-submit" type="submit" class="btn btn-primary">Log in</button>
+                </div>
+              </form>
+              <form id="twofa-form" class="stack-sm hidden">
+                <label class="input-group">
+                  <span>2FA verification code</span>
+                  <input type="text" id="login-2fa-code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required />
+                </label>
+                <div class="actions">
+                  <button id="btn-twofa-submit" type="submit" class="btn btn-primary">Verify 2FA</button>
+                  <button id="btn-twofa-cancel" type="button" class="btn btn-ghost">Back</button>
+                </div>
+              </form>
+              <button id="btn-logout" type="button" class="btn btn-danger hidden">Log out</button>
+              <div id="login-msg" class="feedback-line" aria-live="polite"></div>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="settings-block">
+              <h2>Download settings</h2>
+              <div class="stack-sm">
+                <label class="input-group">
+                  <span>Output folder</span>
+                  <input type="text" id="set-output-dir" class="mono-input" />
+                </label>
+                <label class="input-group">
+                  <span>Filename template</span>
+                  <input type="text" id="set-template" class="mono-input" />
+                </label>
+                <div class="token-row" aria-label="Insert template placeholder">
+                  <button type="button" class="token-chip" data-token="{date}">{date}</button>
+                  <button type="button" class="token-chip" data-token="{shortcode}">{shortcode}</button>
+                  <button type="button" class="token-chip" data-token="{slide}">{slide}</button>
+                  <button type="button" class="token-chip" data-token="{username}">{username}</button>
+                  <button type="button" class="token-chip" data-token="{source}">{source}</button>
+                  <button type="button" class="token-chip" data-token="{caption_short}">{caption_short}</button>
+                </div>
+                <div class="row-2">
+                  <label class="input-group">
+                    <span>Min delay (s)</span>
+                    <input type="number" id="set-delay-min" min="0.5" max="60" step="0.5" />
+                  </label>
+                  <label class="input-group">
+                    <span>Max delay (s)</span>
+                    <input type="number" id="set-delay-max" min="0.5" max="120" step="0.5" />
+                  </label>
+                </div>
+                <label class="check-inline">
+                  <input type="checkbox" id="set-metadata" />
+                  <span>Write .json metadata sidecars</span>
+                </label>
+                <label class="check-inline">
+                  <input type="checkbox" id="set-thumbnails" />
+                  <span>Download video thumbnails</span>
+                </label>
+                <div class="actions">
+                  <button id="btn-save-settings" type="button" class="btn btn-secondary">Save settings</button>
+                  <span id="settings-msg" class="feedback-line" aria-live="polite"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>
+      Downloaded content belongs to its creators — use it for personal archiving only and do not re-upload it.
+      Automated downloading may violate Instagram's terms of use.
+    </p>
+    <p class="footer-links">
+      <a href="https://ynk.nsisong.com" target="_blank" rel="noopener noreferrer">ynk.nsisong.com</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/1cbyc/ynk" target="_blank" rel="noopener noreferrer">github.com/1cbyc/ynk</a>
+    </p>
+  </footer>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

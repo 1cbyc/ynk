@@ -1,0 +1,381 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import secrets
+import subprocess
+import sys
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from ynk.config import (
+    Settings,
+    get_db_path,
+    get_session_file,
+    load_settings,
+    save_settings,
+    setup_logging,
+)
+from ynk.core.adapter import (
+    AdapterError,
+    InstagramAdapter,
+    InstaloaderAdapter,
+    TwoFactorRequiredError,
+)
+from ynk.core.archive import Archive
+from ynk.core.downloader import DownloadEngine
+from ynk.core.events import EventBus, ProgressEvent
+from ynk.core.models import DownloadOptions
+from ynk.core.ratelimit import RateLimiter
+from ynk.core.resolver import ResolveError, resolve_many
+from ynk.web.jobs import JobManager
+
+STATIC_DIR = Path(__file__).parent / "static"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class PreviewRequest(BaseModel):
+    inputs: str
+    options: DownloadOptions = Field(default_factory=DownloadOptions)
+
+
+class CreateJobRequest(BaseModel):
+    inputs: str
+    options: DownloadOptions = Field(default_factory=DownloadOptions)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TwoFactorRequest(BaseModel):
+    code: str
+
+
+class OpenFolderRequest(BaseModel):
+    path: str | None = None
+
+
+class SettingsUpdateRequest(BaseModel):
+    output_dir: str | None = None
+    filename_template: str | None = None
+    request_delay_min: float | None = None
+    request_delay_max: float | None = None
+    write_metadata: bool | None = None
+    download_thumbnails: bool | None = None
+
+
+def create_app(
+    *,
+    adapter: InstagramAdapter | None = None,
+    archive: Archive | None = None,
+    settings: Settings | None = None,
+    csrf_token: str | None = None,
+) -> FastAPI:
+    setup_logging()
+    token = csrf_token or secrets.token_urlsafe(32)
+    current_settings = settings or load_settings()
+    owns_archive = archive is None
+    db = archive or Archive(get_db_path())
+
+    if adapter is None:
+        real_adapter = InstaloaderAdapter()
+        if current_settings.active_session_user:
+            sf = get_session_file(current_settings.active_session_user)
+            if sf.exists():
+                with contextlib.suppress(AdapterError):
+                    real_adapter.load_session(current_settings.active_session_user, sf)
+        active_adapter: InstagramAdapter = real_adapter
+    else:
+        active_adapter = adapter
+
+    bus = EventBus()
+    job_manager = JobManager(active_adapter, db, current_settings, bus)
+
+    @contextlib.asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            job_manager.shutdown()
+            if owns_archive:
+                db.close()
+
+    app = FastAPI(title="ynk", version="0.1.0", lifespan=_lifespan)
+
+    app.state.token = token
+    app.state.settings = current_settings
+    app.state.archive = db
+    app.state.adapter = active_adapter
+    app.state.event_bus = bus
+    app.state.job_manager = job_manager
+    app.state.pending_2fa_user = None
+
+    @app.middleware("http")
+    async def _csrf_and_origin_guard(request: Request, call_next: Any) -> Response:
+        if request.url.path.startswith("/api/") and request.method in {
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+        }:
+            origin = request.headers.get("origin")
+            if origin:
+                parsed = urlparse(origin)
+                request_host = request.url.hostname
+                if parsed.hostname not in LOCAL_HOSTS and parsed.hostname != request_host:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Cross-origin request blocked."},
+                    )
+            req_token = request.headers.get("x-ynk-token")
+            if not req_token or not secrets.compare_digest(req_token, app.state.token):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Missing or invalid CSRF token."},
+                )
+        response: Response = await call_next(request)
+        return response
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index() -> HTMLResponse:
+        html_path = STATIC_DIR / "index.html"
+        if not html_path.exists():
+            return HTMLResponse("<h1>ynk</h1>", status_code=200)
+        html = html_path.read_text(encoding="utf-8")
+        html = html.replace("__YNK_TOKEN__", app.state.token)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/health")
+    async def api_health() -> dict[str, str]:
+        return {"status": "ok", "version": "0.1.0"}
+
+    @app.post("/api/preview")
+    async def api_preview(body: PreviewRequest) -> dict[str, Any]:
+        try:
+            targets = resolve_many(body.inputs)
+        except ResolveError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        cur: Settings = app.state.settings
+        engine = DownloadEngine(
+            app.state.adapter,
+            app.state.archive,
+            cur,
+            event_bus=app.state.event_bus,
+            rate_limiter=RateLimiter(cur.request_delay_min, cur.request_delay_max),
+        )
+        previews = await asyncio.to_thread(engine.preview, targets, body.options)
+        return {"targets": [p.model_dump(mode="json") for p in previews]}
+
+    @app.post("/api/jobs")
+    async def api_create_job(body: CreateJobRequest) -> dict[str, str]:
+        try:
+            targets = resolve_many(body.inputs)
+        except ResolveError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        record = app.state.job_manager.enqueue(body.inputs, targets, body.options)
+        return {"job_id": record.id}
+
+    @app.get("/api/jobs")
+    async def api_list_jobs() -> dict[str, Any]:
+        return {"jobs": app.state.job_manager.list_jobs()}
+
+    @app.post("/api/jobs/clear-finished")
+    async def api_clear_finished_jobs() -> dict[str, int]:
+        cleared: int = app.state.job_manager.clear_finished()
+        return {"cleared": cleared}
+
+    @app.get("/api/jobs/{job_id}")
+    async def api_get_job(job_id: str) -> dict[str, Any]:
+        job: dict[str, Any] | None = app.state.job_manager.get_job(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found.")
+        return job
+
+    @app.post("/api/jobs/{job_id}/pause")
+    async def api_pause_job(job_id: str) -> dict[str, bool]:
+        if not app.state.job_manager.pause(job_id):
+            raise HTTPException(status_code=404, detail="Job cannot be paused.")
+        return {"ok": True}
+
+    @app.post("/api/jobs/{job_id}/resume")
+    async def api_resume_job(job_id: str) -> dict[str, bool]:
+        if not app.state.job_manager.resume(job_id):
+            raise HTTPException(status_code=404, detail="Job cannot be resumed.")
+        return {"ok": True}
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    async def api_cancel_job(job_id: str) -> dict[str, bool]:
+        if not app.state.job_manager.cancel(job_id):
+            raise HTTPException(status_code=404, detail="Job cannot be cancelled.")
+        return {"ok": True}
+
+    @app.get("/api/events")
+    async def api_events(request: Request) -> StreamingResponse:
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue[ProgressEvent] = asyncio.Queue()
+
+        def _push(event: ProgressEvent) -> None:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(q.put_nowait, event)
+
+        unsub = app.state.event_bus.subscribe(_push)
+
+        async def _stream() -> AsyncIterator[str]:
+            try:
+                yield "event: connected\ndata: {}\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        event = await asyncio.wait_for(q.get(), timeout=15.0)
+                        payload = json.dumps(event.model_dump(mode="json"))
+                        yield f"event: {event.type.value}\ndata: {payload}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+            finally:
+                unsub()
+
+        return StreamingResponse(
+            _stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    @app.get("/api/history")
+    async def api_history(limit: int = 20) -> dict[str, Any]:
+        jobs = app.state.archive.list_jobs(limit=max(1, min(limit, 200)))
+        return {"jobs": [j.model_dump(mode="json") for j in jobs]}
+
+    @app.get("/api/session")
+    async def api_session() -> dict[str, Any]:
+        active: InstagramAdapter = app.state.adapter
+        username = active.get_logged_in_user()
+        return {
+            "logged_in": username is not None,
+            "username": username,
+        }
+
+    @app.post("/api/login")
+    async def api_login(body: LoginRequest) -> dict[str, Any]:
+        clean_user = body.username.strip().lstrip("@").lower()
+        if not clean_user or not body.password:
+            raise HTTPException(status_code=400, detail="Username and password are required.")
+        session_file = get_session_file(clean_user)
+        try:
+            await asyncio.to_thread(
+                app.state.adapter.login, clean_user, body.password, session_file
+            )
+        except TwoFactorRequiredError:
+            app.state.pending_2fa_user = clean_user
+            return {"ok": False, "needs_2fa": True}
+        except AdapterError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+        app.state.pending_2fa_user = None
+        cur: Settings = app.state.settings
+        cur.active_session_user = clean_user
+        save_settings(cur)
+        return {"ok": True, "username": clean_user}
+
+    @app.post("/api/login/2fa")
+    async def api_login_2fa(body: TwoFactorRequest) -> dict[str, Any]:
+        pending_user: str | None = app.state.pending_2fa_user
+        if not pending_user:
+            raise HTTPException(status_code=400, detail="No pending 2FA login.")
+        session_file = get_session_file(pending_user)
+        try:
+            await asyncio.to_thread(
+                app.state.adapter.complete_2fa, pending_user, body.code.strip(), session_file
+            )
+        except AdapterError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+        app.state.pending_2fa_user = None
+        cur: Settings = app.state.settings
+        cur.active_session_user = pending_user
+        save_settings(cur)
+        return {"ok": True, "username": pending_user}
+
+    @app.post("/api/logout")
+    async def api_logout() -> dict[str, bool]:
+        cur: Settings = app.state.settings
+        session_file = (
+            get_session_file(cur.active_session_user) if cur.active_session_user else None
+        )
+        app.state.adapter.logout(session_file)
+        cur.active_session_user = None
+        save_settings(cur)
+        return {"ok": True}
+
+    @app.get("/api/settings")
+    async def api_get_settings() -> dict[str, Any]:
+        cur: Settings = app.state.settings
+        return cur.model_dump(mode="json")
+
+    @app.put("/api/settings")
+    async def api_put_settings(body: SettingsUpdateRequest) -> dict[str, Any]:
+        cur: Settings = app.state.settings
+        data = cur.model_dump()
+        for key, value in body.model_dump(exclude_none=True).items():
+            data[key] = value
+        try:
+            updated = Settings.model_validate(data)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if (
+            body.request_delay_min is not None
+            and body.request_delay_max is not None
+            and updated.request_delay_min > updated.request_delay_max
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Minimum delay cannot be greater than maximum delay.",
+            )
+        app.state.settings = updated
+        app.state.job_manager.update_settings(updated)
+        save_settings(updated)
+        return updated.model_dump(mode="json")
+
+    @app.post("/api/open-folder")
+    async def api_open_folder(body: OpenFolderRequest) -> dict[str, bool]:
+        cur: Settings = app.state.settings
+        base = cur.output_dir.expanduser().resolve()
+        raw_path = body.path.strip() if body.path else ""
+        target = Path(raw_path).expanduser().resolve() if raw_path else base
+        if not target.is_relative_to(base):
+            raise HTTPException(
+                status_code=400,
+                detail="Path must be inside the configured output directory.",
+            )
+        target.mkdir(parents=True, exist_ok=True)
+        _open_in_file_manager(target)
+        return {"ok": True}
+
+    if STATIC_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    return app
+
+
+def _open_in_file_manager(path: Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    elif os.name == "nt":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
