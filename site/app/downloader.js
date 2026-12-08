@@ -253,7 +253,7 @@
         }
       };
     } catch {
-      // Fallback to polling below.
+      pollTimer = null;
     }
     pollTimer = window.setInterval(() => refreshJob(jobId, token), 1500);
     refreshJob(jobId, token);

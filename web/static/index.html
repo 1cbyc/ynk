@@ -48,17 +48,17 @@
   <main class="workspace">
     <div class="col-primary">
       <section class="panel" id="input-section" aria-labelledby="composer-heading">
-        <div class="panel-head">
-          <div>
+        <div class="panel-head panel-head-stack">
+          <div class="panel-head-row">
             <h1 id="composer-heading">Download videos</h1>
-            <p class="subtitle">Paste usernames, profile links, or individual reel and post URLs.</p>
+            <button id="btn-open-root" type="button" class="btn btn-ghost btn-sm" title="Open downloads folder">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+              </svg>
+              <span>Open folder</span>
+            </button>
           </div>
-          <button id="btn-open-root" type="button" class="btn btn-ghost btn-sm" title="Open downloads folder">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-            </svg>
-            <span>Open folder</span>
-          </button>
+          <p class="subtitle">Paste usernames, profile links, or individual reel and post URLs.</p>
         </div>
 
         <div class="field">

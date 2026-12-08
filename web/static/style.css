@@ -108,6 +108,11 @@ textarea {
   color: inherit;
 }
 
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -285,6 +290,19 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.panel-head-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .panel h1 {
@@ -520,8 +538,14 @@ input[type="date"]:focus {
   font-size: 0.86rem;
   color: var(--text);
   cursor: pointer;
-  align-self: end;
+  align-self: flex-start;
   padding: 6px 0;
+}
+
+@media (min-width: 521px) {
+  .filters-grid .check-inline {
+    align-self: end;
+  }
 }
 
 .check-inline input {
@@ -856,11 +880,25 @@ input[type="date"]:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 12px;
   flex-wrap: wrap;
   font-size: 0.79rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.stat-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.79rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-item {
+  white-space: nowrap;
 }
 
 .file-chip {
@@ -1157,7 +1195,7 @@ input[type="date"]:focus {
 
 @media (max-width: 900px) {
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     margin-top: 16px;
     padding: 0 14px;
   }
@@ -1176,14 +1214,94 @@ input[type="date"]:focus {
     display: none;
   }
 
+  #session-pill {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .panel-rail {
+    padding: 14px 16px 16px;
+  }
+
+  textarea,
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  .mono-input {
+    font-size: 16px;
+  }
+
+  .chip-check {
+    min-height: 38px;
+    padding: 7px 12px;
+  }
+
+  .tab {
+    min-height: 38px;
+    padding: 8px 10px;
+  }
+
+  .btn-sm {
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+
+  .text-btn {
+    min-height: 36px;
+    padding: 6px 8px;
+  }
+
+  .token-row {
+    gap: 7px;
+  }
+
+  .token-chip {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+  }
+
   .filters-grid,
   .row-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .composer-actions {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .composer-actions .btn {
+    min-height: 44px;
+  }
+
+  .history-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .toast-region {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .toast {
+    width: 100%;
   }
 }
 

@@ -61,7 +61,7 @@
 
   <main class="shell docs-layout">
     <aside class="sidebar" aria-label="Documentation navigation">
-      <div>
+      <div class="sidebar-pages">
         <div class="sidebar-group-title">Pages</div>
         <nav class="sidebar-nav">
           <a href="/">Overview</a>
@@ -148,17 +148,17 @@ pip install -e ".[dev]"</code></pre>
               </tr>
             </thead>
             <tbody>
-              <tr><td><code>--posts / --no-posts</code></td><td>Include feed video posts (default: on)</td></tr>
-              <tr><td><code>--reels / --no-reels</code></td><td>Include Reels tab (default: on)</td></tr>
+              <tr><td><code>--posts</code> / <code>--no-posts</code></td><td>Include feed video posts (default: on)</td></tr>
+              <tr><td><code>--reels</code> / <code>--no-reels</code></td><td>Include Reels tab (default: on)</td></tr>
               <tr><td><code>--stories</code></td><td>Include Stories (requires login)</td></tr>
               <tr><td><code>--highlights</code></td><td>Include Highlights (requires login)</td></tr>
               <tr><td><code>--tagged</code></td><td>Include Tagged video posts</td></tr>
-              <tr><td><code>--since YYYY-MM-DD</code></td><td>Only videos published on or after this date</td></tr>
-              <tr><td><code>--until YYYY-MM-DD</code></td><td>Only videos published on or before this date</td></tr>
+              <tr><td><code>--since</code></td><td>Only videos published on or after <code>YYYY-MM-DD</code></td></tr>
+              <tr><td><code>--until</code></td><td>Only videos published on or before <code>YYYY-MM-DD</code></td></tr>
               <tr><td><code>--limit N</code></td><td>Maximum number of videos to download</td></tr>
-              <tr><td><code>--min-duration SEC</code></td><td>Minimum video duration in seconds</td></tr>
-              <tr><td><code>--max-duration SEC</code></td><td>Maximum video duration in seconds</td></tr>
-              <tr><td><code>--newest-first / --oldest-first</code></td><td>Download order (default: newest first)</td></tr>
+              <tr><td><code>--min-duration</code></td><td>Minimum video duration in seconds</td></tr>
+              <tr><td><code>--max-duration</code></td><td>Maximum video duration in seconds</td></tr>
+              <tr><td><code>--newest-first</code> / <code>--oldest-first</code></td><td>Download order (default: newest first)</td></tr>
               <tr><td><code>--out DIR</code></td><td>Output directory (default: <code>~/ynk-downloads</code>)</td></tr>
               <tr><td><code>--template STR</code></td><td>Custom filename template</td></tr>
               <tr><td><code>--metadata</code></td><td>Write a <code>.json</code> sidecar next to each video</td></tr>
@@ -184,9 +184,9 @@ pip install -e ".[dev]"</code></pre>
               <tr><td><code>ynk logout</code></td><td>Remove the saved session file</td></tr>
               <tr><td><code>ynk whoami</code></td><td>Show the currently logged-in username</td></tr>
               <tr><td><code>ynk sync</code></td><td>Re-run all previously downloaded profiles to fetch only new videos</td></tr>
-              <tr><td><code>ynk history [--limit 20]</code></td><td>Show past download jobs in a table</td></tr>
-              <tr><td><code>ynk serve [--port 8765] [--host 127.0.0.1] [--open]</code></td><td>Start the local web UI server</td></tr>
-              <tr><td><code>ynk config show</code> / <code>ynk config set KEY VALUE</code></td><td>Inspect or update saved configuration</td></tr>
+              <tr><td><code>ynk history</code></td><td>Show past download jobs (optional <code>--limit 20</code>)</td></tr>
+              <tr><td><code>ynk serve</code></td><td>Start local web UI (<code>--port 8765</code>, <code>--host</code>, <code>--open</code>)</td></tr>
+              <tr><td><code>ynk config</code></td><td>Inspect (<code>show</code>) or update (<code>set KEY VALUE</code>) settings</td></tr>
             </tbody>
           </table>
         </div>

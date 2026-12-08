@@ -333,7 +333,7 @@ function renderJobs() {
     container.innerHTML = `
       <div class="empty-state">
         <strong>Queue is empty</strong>
-        <p>Enter a username or reel URL on the left to start downloading.</p>
+        <p>Enter a username or reel URL to start downloading.</p>
       </div>
     `;
     return;
@@ -378,8 +378,13 @@ function renderJobs() {
         <div class="progress-fill" style="width:${pct}%"></div>
       </div>
       <div class="job-meta">
-        <span>Found ${total} · Downloaded ${job.downloaded || 0} · Skipped ${job.skipped || 0} · Failed ${job.failed || 0}</span>
-        <span>${indeterminate ? "Scanning..." : `${pct}%`}${escapeHtml(bytesPart)}${escapeHtml(speedPart)}</span>
+        <span class="stat-row">
+          <span class="stat-item">Found ${total}</span>
+          <span class="stat-item">Downloaded ${job.downloaded || 0}</span>
+          <span class="stat-item">Skipped ${job.skipped || 0}</span>
+          <span class="stat-item">Failed ${job.failed || 0}</span>
+        </span>
+        <span class="stat-item">${indeterminate ? "Scanning..." : `${pct}%`}${escapeHtml(bytesPart)}${escapeHtml(speedPart)}</span>
       </div>
       ${fileChip}
       ${alertHtml}
@@ -429,7 +434,12 @@ function renderHistory() {
         <span class="muted">${escapeHtml(formatTimestamp(job.created_at))}</span>
       </div>
       <div class="history-foot">
-        <span class="muted">Found ${job.found || 0} · Downloaded ${job.downloaded || 0} · Skipped ${job.skipped || 0} · Failed ${job.failed || 0}</span>
+        <span class="stat-row">
+          <span class="stat-item">Found ${job.found || 0}</span>
+          <span class="stat-item">Downloaded ${job.downloaded || 0}</span>
+          <span class="stat-item">Skipped ${job.skipped || 0}</span>
+          <span class="stat-item">Failed ${job.failed || 0}</span>
+        </span>
         <div class="actions">
           <button type="button" class="btn btn-sm" data-resync="${encodeURIComponent(job.input || "")}">Re-sync</button>
           <button type="button" class="btn btn-sm" data-open-folder="1">Open folder</button>
