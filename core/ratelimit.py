@@ -1,3 +1,5 @@
+"""Rate limiting and retry backoff for ynk. Built by github.com/1cbyc."""
+
 from __future__ import annotations
 
 import random

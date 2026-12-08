@@ -1,3 +1,5 @@
+"""SQLite archive for ynk. Built by github.com/1cbyc."""
+
 from __future__ import annotations
 
 import sqlite3

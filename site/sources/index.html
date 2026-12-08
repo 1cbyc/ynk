@@ -1,0 +1,234 @@
+<!-- ynk.nsisong.com/sources — Built by github.com/1cbyc -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sources &amp; Media — ynk</title>
+  <meta name="description" content="Supported Instagram video sources, login requirements, output folder hierarchy, and filename templates in ynk." />
+  <link rel="canonical" href="https://ynk.nsisong.com/sources/" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M9 24h14' stroke='%23E1306C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11" />
+            <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+            <path d="M5 19.5h14" />
+          </svg>
+        </span>
+        <span class="logo">ynk</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="/">Overview</a>
+        <a href="/sources/" aria-current="page">Sources</a>
+        <a href="/cli/">CLI &amp; Web UI</a>
+        <a href="/local-first/">Local-First</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a href="https://github.com/1cbyc/ynk" class="btn btn-sm" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="btn-theme" type="button" class="icon-btn" aria-label="Toggle color theme" title="Toggle light or dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+        <button id="btn-mobile-menu" type="button" class="icon-btn mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
+      <a href="/">Overview</a>
+      <a href="/sources/" aria-current="page">Sources</a>
+      <a href="/cli/">CLI &amp; Web UI</a>
+      <a href="/local-first/">Local-First</a>
+    </nav>
+  </header>
+
+  <main class="shell docs-layout">
+    <aside class="sidebar" aria-label="Documentation navigation">
+      <div>
+        <div class="sidebar-group-title">Pages</div>
+        <nav class="sidebar-nav">
+          <a href="/">Overview</a>
+          <a href="/sources/" aria-current="page">Sources &amp; Media</a>
+          <a href="/cli/">CLI &amp; Web UI</a>
+          <a href="/local-first/">Local-First &amp; Security</a>
+        </nav>
+      </div>
+      <div>
+        <div class="sidebar-group-title">On this page</div>
+        <nav class="sidebar-nav">
+          <a href="#matrix">Supported sources</a>
+          <a href="#inputs">Accepted inputs</a>
+          <a href="#layout">Output folder layout</a>
+          <a href="#templates">Filename templates</a>
+        </nav>
+      </div>
+    </aside>
+
+    <article class="doc-content">
+      <header class="doc-header">
+        <h1>Sources &amp; Media</h1>
+        <p>What <code>ynk</code> downloads, what requires an Instagram login, and how videos are organized on disk.</p>
+      </header>
+
+      <section id="matrix" class="doc-section">
+        <h2>Supported sources</h2>
+        <p><code>ynk</code> filters strictly for video media. Photos are never downloaded, and video thumbnails are skipped unless <code>--thumbnails</code> is enabled.</p>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>Included by default</th>
+                <th>Login required</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Regular feed video posts</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>Videos inside carousel (multi-slide) posts</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>Reels tab</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>IGTV / older long videos (when exposed)</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>Single post or reel URL</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>Stories</td>
+                <td><code>--stories</code></td>
+                <td><span class="badge badge-warn">Yes</span></td>
+              </tr>
+              <tr>
+                <td>Highlights</td>
+                <td><code>--highlights</code></td>
+                <td><span class="badge badge-warn">Yes</span></td>
+              </tr>
+              <tr>
+                <td>Tagged posts</td>
+                <td><code>--tagged</code></td>
+                <td>No*</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <strong>* About anonymous requests</strong>
+          Instagram aggressively rate-limits anonymous traffic after a few pages. Running <code>ynk login &lt;username&gt;</code> is recommended for larger profiles, Stories, Highlights, and private accounts you already follow.
+        </div>
+      </section>
+
+      <section id="inputs" class="doc-section">
+        <h2>Accepted inputs</h2>
+        <p>Pass one or more targets separated by spaces, commas, or new lines (in the web UI). Duplicate targets are automatically deduplicated.</p>
+        <div class="code-block">
+          <pre><code id="cmd-inputs"># Plain handles and @mentions
+ynk get natgeo @nasa
+
+# Profile and Reels tab URLs
+ynk get https://www.instagram.com/natgeo/ /natgeo/reels/
+
+# Individual post, reel, or TV URLs
+ynk get https://www.instagram.com/reel/SHORTCODE/ https://www.instagram.com/p/SHORTCODE/</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-inputs">Copy</button>
+        </div>
+      </section>
+
+      <section id="layout" class="doc-section">
+        <h2>Output folder layout</h2>
+        <p>By default, videos save under <code>~/ynk-downloads</code> grouped by username and source so your archive stays tidy:</p>
+        <div class="code-block">
+          <pre><code>~/ynk-downloads/
+└── natgeo/
+    ├── posts/
+    │   └── 2026-02-01_100000_C8abcDEF123.mp4
+    ├── reels/
+    │   └── 2026-02-04_142000_D1xYz987654.mp4
+    ├── stories/
+    └── highlights/
+        └── Behind_The_Scenes/</code></pre>
+        </div>
+        <p>Enable <code>--metadata</code> to write a matching <code>.json</code> sidecar (caption, timestamp, likes, views, duration, URL) next to each <code>.mp4</code>, and <code>--thumbnails</code> for <code>.jpg</code> cover images.</p>
+      </section>
+
+      <section id="templates" class="doc-section">
+        <h2>Filename templates</h2>
+        <p>Default template: <code>{date}_{shortcode}{slide}</code>. Customize it per run with <code>--template</code> or globally in Settings.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>Expanded value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>{date}</code></td><td>UTC timestamp formatted as <code>YYYY-MM-DD_HHMMSS</code></td></tr>
+              <tr><td><code>{shortcode}</code></td><td>Instagram post/reel shortcode or story media ID</td></tr>
+              <tr><td><code>{slide}</code></td><td><code>_slideN</code> for carousel items, empty otherwise</td></tr>
+              <tr><td><code>{username}</code></td><td>Sanitized profile handle</td></tr>
+              <tr><td><code>{source}</code></td><td><code>posts</code>, <code>reels</code>, <code>stories</code>, <code>highlights</code>, or <code>tagged</code></td></tr>
+              <tr><td><code>{caption_short}</code></td><td>First 40 sanitized characters of the caption</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <nav class="doc-pager" aria-label="Pagination">
+        <a href="/" class="pager-link">
+          <span class="pager-meta">Previous</span>
+          <span class="pager-title">← Overview</span>
+        </a>
+        <a href="/cli/" class="pager-link is-next">
+          <span class="pager-meta">Next</span>
+          <span class="pager-title">CLI &amp; Web UI →</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <p>Downloaded content belongs to its creators. Use <code>ynk</code> for personal archiving only.</p>
+      <div class="footer-links">
+        <a href="https://github.com/1cbyc/ynk" target="_blank" rel="noopener noreferrer">github.com/1cbyc/ynk</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/1cbyc" target="_blank" rel="noopener noreferrer">Built by 1cbyc</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

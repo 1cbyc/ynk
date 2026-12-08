@@ -1,3 +1,5 @@
+// ynk.nsisong.com — Built by github.com/1cbyc
+
 const THEME_KEY = "ynk-site-theme";
 
 function applyTheme(theme) {
@@ -26,17 +28,27 @@ document.getElementById("btn-theme")?.addEventListener("click", () => {
   applyTheme(next);
 });
 
-for (const tab of document.querySelectorAll(".mode-tab[data-mode]")) {
-  tab.addEventListener("click", () => {
-    const mode = tab.dataset.mode;
-    for (const btn of document.querySelectorAll(".mode-tab[data-mode]")) {
-      const active = btn.dataset.mode === mode;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", String(active));
-    }
-    document.getElementById("mode-cli")?.classList.toggle("hidden", mode !== "cli");
-    document.getElementById("mode-web")?.classList.toggle("hidden", mode !== "web");
-  });
+const menuBtn = document.getElementById("btn-mobile-menu");
+const mobileDrawer = document.getElementById("mobile-drawer");
+menuBtn?.addEventListener("click", () => {
+  const open = mobileDrawer?.classList.toggle("is-open");
+  menuBtn.setAttribute("aria-expanded", String(Boolean(open)));
+});
+
+for (const group of document.querySelectorAll("[data-tab-group]")) {
+  const tabs = group.querySelectorAll("[data-tab-target]");
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const targetId = tab.dataset.tabTarget;
+      for (const btn of tabs) {
+        const active = btn.dataset.tabTarget === targetId;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", String(active));
+        const panel = document.getElementById(btn.dataset.tabTarget);
+        panel?.classList.toggle("hidden", !active);
+      }
+    });
+  }
 }
 
 for (const btn of document.querySelectorAll(".copy-btn[data-copy-target]")) {

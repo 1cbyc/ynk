@@ -1,3 +1,5 @@
+// ynk web frontend — Built by github.com/1cbyc
+
 const TOKEN = document.querySelector('meta[name="ynk-token"]')?.getAttribute("content") || "";
 const TERMINAL_STATUSES = new Set(["completed", "partial", "failed", "cancelled"]);
 const THEME_KEY = "ynk-theme";

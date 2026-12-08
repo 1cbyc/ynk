@@ -1,3 +1,5 @@
+"""Configuration and platform paths for ynk. Built by github.com/1cbyc."""
+
 from __future__ import annotations
 
 import logging

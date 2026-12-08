@@ -1,0 +1,201 @@
+<!-- ynk.nsisong.com/local-first — Built by github.com/1cbyc -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local-First &amp; Security — ynk</title>
+  <meta name="description" content="How ynk stores sessions safely, protects the local web API, deduplicates with SQLite, and handles Instagram rate limits." />
+  <link rel="canonical" href="https://ynk.nsisong.com/local-first/" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M9 24h14' stroke='%23E1306C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11" />
+            <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+            <path d="M5 19.5h14" />
+          </svg>
+        </span>
+        <span class="logo">ynk</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="/">Overview</a>
+        <a href="/sources/">Sources</a>
+        <a href="/cli/">CLI &amp; Web UI</a>
+        <a href="/local-first/" aria-current="page">Local-First</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a href="https://github.com/1cbyc/ynk" class="btn btn-sm" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="btn-theme" type="button" class="icon-btn" aria-label="Toggle color theme" title="Toggle light or dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+        <button id="btn-mobile-menu" type="button" class="icon-btn mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
+      <a href="/">Overview</a>
+      <a href="/sources/">Sources</a>
+      <a href="/cli/">CLI &amp; Web UI</a>
+      <a href="/local-first/" aria-current="page">Local-First</a>
+    </nav>
+  </header>
+
+  <main class="shell docs-layout">
+    <aside class="sidebar" aria-label="Documentation navigation">
+      <div>
+        <div class="sidebar-group-title">Pages</div>
+        <nav class="sidebar-nav">
+          <a href="/">Overview</a>
+          <a href="/sources/">Sources &amp; Media</a>
+          <a href="/cli/">CLI &amp; Web UI</a>
+          <a href="/local-first/" aria-current="page">Local-First &amp; Security</a>
+        </nav>
+      </div>
+      <div>
+        <div class="sidebar-group-title">On this page</div>
+        <nav class="sidebar-nav">
+          <a href="#security-model">Security model</a>
+          <a href="#paths">Session &amp; file paths</a>
+          <a href="#env">Environment variables</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+        </nav>
+      </div>
+    </aside>
+
+    <article class="doc-content">
+      <header class="doc-header">
+        <h1>Local-First &amp; Security</h1>
+        <p>Why <code>ynk</code> runs on your own machine, where your sessions and database live, and how the local web UI protects your system.</p>
+      </header>
+
+      <section id="security-model" class="doc-section">
+        <h2>Security model</h2>
+        <div class="card-grid">
+          <div class="info-card">
+            <h3>Loopback-only server</h3>
+            <p><code>ynk serve</code> binds to <code>127.0.0.1</code> only by default. Every mutating <code>/api/*</code> route checks the request <code>Origin</code> header and a per-process random CSRF token.</p>
+          </div>
+          <div class="info-card">
+            <h3>No passwords on disk</h3>
+            <p><code>ynk login</code> hands credentials directly to Instaloader and saves only the session cookie file with <code>0600</code> permissions. Rotating logs never record secrets.</p>
+          </div>
+          <div class="info-card">
+            <h3>Confined folder access</h3>
+            <p>The <code>/api/open-folder</code> endpoint resolves paths canonically and rejects any target outside your configured <code>output_dir</code>.</p>
+          </div>
+          <div class="info-card">
+            <h3>Atomic &amp; incremental writes</h3>
+            <p>Downloads stream to <code>.part</code> files before atomic rename and are tracked in SQLite (<code>ynk.db</code>) so interrupted runs never leave corrupt MP4s.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="paths" class="doc-section">
+        <h2>Session &amp; config paths</h2>
+        <p>All persistent state lives inside your OS application config directory:</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Platform</th>
+                <th>Base config directory</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>macOS</td><td><code>~/Library/Application Support/ynk/</code></td></tr>
+              <tr><td>Linux</td><td><code>~/.config/ynk/</code></td></tr>
+              <tr><td>Windows</td><td><code>%APPDATA%\ynk\</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="code-block">
+          <pre><code>&lt;config_dir&gt;/
+├── settings.json           # output_dir, delays, active_session_user
+├── ynk.db                  # SQLite archive of downloaded videos &amp; job history
+├── sessions/
+│   └── session-&lt;username&gt;  # Instaloader cookie file (chmod 0600)
+└── logs/
+    └── ynk.log             # Rotating log file (5 MB × 3)</code></pre>
+        </div>
+      </section>
+
+      <section id="env" class="doc-section">
+        <h2>Environment variables</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Variable</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>YNK_CONFIG_DIR</code></td>
+                <td>Optional. Overrides the default OS config directory for <code>settings.json</code>, <code>ynk.db</code>, <code>sessions/</code>, and <code>logs/</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="troubleshooting" class="doc-section">
+        <h2>Rate limits &amp; troubleshooting</h2>
+        <h3>HTTP 429 / "Please wait a few minutes"</h3>
+        <p>Instagram throttles anonymous and rapid requests. <code>ynk</code> automatically pauses the job and marks it <code>blocked</code>. Wait a few minutes, sign in with <code>ynk login &lt;username&gt;</code>, or increase <code>request_delay_min</code> and <code>request_delay_max</code>.</p>
+
+        <h3>"Login required" or private profiles</h3>
+        <p>Stories, Highlights, some Reels tabs, and private profiles you follow require an authenticated session. Run <code>ynk login &lt;username&gt;</code> (or sign in via the Settings tab in the local web UI).</p>
+
+        <h3>Instagram changed its API</h3>
+        <p>All Instagram access is isolated inside <code>core/adapter.py</code>. Updating Instaloader usually resolves upstream API changes:</p>
+        <div class="code-block">
+          <pre><code id="cmd-upgrade">pip install -U instaloader</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-upgrade">Copy</button>
+        </div>
+      </section>
+
+      <nav class="doc-pager" aria-label="Pagination">
+        <a href="/cli/" class="pager-link">
+          <span class="pager-meta">Previous</span>
+          <span class="pager-title">← CLI &amp; Web UI</span>
+        </a>
+        <a href="/" class="pager-link is-next">
+          <span class="pager-meta">Back to start</span>
+          <span class="pager-title">Overview →</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <p>Downloaded content belongs to its creators. Use <code>ynk</code> for personal archiving only.</p>
+      <div class="footer-links">
+        <a href="https://github.com/1cbyc/ynk" target="_blank" rel="noopener noreferrer">github.com/1cbyc/ynk</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/1cbyc" target="_blank" rel="noopener noreferrer">Built by 1cbyc</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
