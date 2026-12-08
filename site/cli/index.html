@@ -88,31 +88,41 @@
 
       <section id="install" class="doc-section" data-tab-group>
         <h2>Installation</h2>
-        <p>Requires <strong>Python 3.10+</strong>.</p>
-        <div class="mode-tabs" role="tablist" aria-label="Operating system">
-          <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-tab-target="os-unix">macOS / Linux</button>
-          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab-target="os-win">Windows (PowerShell)</button>
+        <p>Requires <strong>Python 3.10+</strong>. Install from PyPI (<code>ynk</code> or <code>ynk-cli</code>), npm (<code>ynk-cli</code>), or from source.</p>
+        <div class="mode-tabs" role="tablist" aria-label="Package manager">
+          <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-tab-target="pkg-pypi">PyPI</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab-target="pkg-npm">npm</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab-target="pkg-source">From source</button>
         </div>
 
-        <div id="os-unix" class="code-block">
-          <pre><code id="cmd-unix">git clone https://github.com/1cbyc/ynk.git
+        <div id="pkg-pypi" class="code-block">
+          <pre><code id="cmd-pypi"># Standard install
+pip install ynk
+
+# Or isolated CLI installs (also available as ynk-cli)
+pipx install ynk
+uv tool install ynk</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-pypi">Copy</button>
+        </div>
+
+        <div id="pkg-npm" class="code-block hidden">
+          <pre><code id="cmd-npm"># Run with npx (Node 18+ and Python 3.10+)
+npx ynk-cli get natgeo --dry-run
+npx ynk-cli serve --open
+
+# Or install globally
+npm install -g ynk-cli</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-npm">Copy</button>
+        </div>
+
+        <div id="pkg-source" class="code-block hidden">
+          <pre><code id="cmd-source">git clone https://github.com/1cbyc/ynk.git
 cd ynk
 python3 -m venv .venv
 source .venv/bin/activate
-pip install .</code></pre>
-          <button type="button" class="copy-btn" data-copy-target="cmd-unix">Copy</button>
+pip install -e ".[dev]"</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-source">Copy</button>
         </div>
-
-        <div id="os-win" class="code-block hidden">
-          <pre><code id="cmd-win">git clone https://github.com/1cbyc/ynk.git
-cd ynk
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install .</code></pre>
-          <button type="button" class="copy-btn" data-copy-target="cmd-win">Copy</button>
-        </div>
-
-        <p>For development tools (<code>pytest</code>, <code>ruff</code>, <code>mypy</code>), install with <code>pip install -e ".[dev]"</code>.</p>
       </section>
 
       <section id="web-ui" class="doc-section">

@@ -1,15 +1,30 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ynk"
 version = "0.1.0"
-description = "Local Instagram video downloader with CLI and web UI"
+description = "Local Instagram video downloader with CLI and local web UI"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
     { name = "1cbyc" },
+]
+keywords = ["instagram", "video-downloader", "reels", "cli", "fastapi", "instaloader"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video",
 ]
 dependencies = [
     "instaloader>=4.13",
@@ -24,6 +39,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://ynk.nsisong.com"
 Repository = "https://github.com/1cbyc/ynk"
+Issues = "https://github.com/1cbyc/ynk/issues"
 
 [project.optional-dependencies]
 dev = [

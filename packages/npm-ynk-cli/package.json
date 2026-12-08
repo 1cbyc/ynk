@@ -1,0 +1,35 @@
+{
+  "name": "ynk-cli",
+  "version": "0.1.0",
+  "description": "Local Instagram video downloader with CLI and local web UI (Node launcher for ynk)",
+  "license": "MIT",
+  "author": "1cbyc <https://github.com/1cbyc>",
+  "homepage": "https://ynk.nsisong.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1cbyc/ynk.git",
+    "directory": "packages/npm-ynk-cli"
+  },
+  "bugs": {
+    "url": "https://github.com/1cbyc/ynk/issues"
+  },
+  "keywords": [
+    "instagram",
+    "video-downloader",
+    "reels",
+    "cli",
+    "ynk"
+  ],
+  "bin": {
+    "ynk": "bin/ynk.js",
+    "ynk-cli": "bin/ynk.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

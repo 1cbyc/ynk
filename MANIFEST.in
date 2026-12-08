@@ -1,0 +1,9 @@
+include LICENSE README.md pyproject.toml
+include __init__.py __main__.py cli.py config.py
+recursive-include core *.py
+recursive-include web *.py
+recursive-include web/static *
+prune site
+prune packages
+prune tests
+prune docs

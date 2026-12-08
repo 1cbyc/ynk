@@ -782,9 +782,8 @@ td code {
 .callout {
   padding: 13px 15px;
   border-radius: var(--radius-inner);
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
   font-size: 0.88rem;
   color: var(--text);
   margin: 16px 0;

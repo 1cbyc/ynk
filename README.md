@@ -27,6 +27,27 @@ Photos are never downloaded. Video thumbnails are skipped unless `--thumbnails` 
 
 Requires **Python 3.10+**.
 
+### PyPI (`ynk` or `ynk-cli`)
+
+```bash
+pip install ynk
+# or isolated CLI installs:
+pipx install ynk
+uv tool install ynk
+# alias package:
+pip install ynk-cli
+```
+
+### npm (`ynk-cli`)
+
+```bash
+npx ynk-cli get natgeo --dry-run
+# or install globally:
+npm install -g ynk-cli
+```
+
+### From source
+
 ```bash
 git clone https://github.com/1cbyc/ynk.git
 cd ynk
