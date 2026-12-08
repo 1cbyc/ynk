@@ -393,6 +393,42 @@ td code {
   display: none;
 }
 
+.hero-install {
+  max-width: 650px;
+}
+
+.hero-install .mode-tabs {
+  margin-bottom: 8px;
+}
+
+.registry-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  color: var(--muted);
+}
+
+.registry-links a {
+  text-decoration: none;
+  color: var(--muted);
+  transition-property: color;
+  transition-duration: 140ms;
+}
+
+.registry-links a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.registry-sep {
+  opacity: 0.45;
+  user-select: none;
+}
+
 .prompt {
   color: var(--accent);
   font-family: var(--font-mono);

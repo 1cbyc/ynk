@@ -82,10 +82,28 @@
             <a href="/cli/" class="btn btn-primary">Get started</a>
             <a href="/sources/" class="btn">Supported sources</a>
           </div>
-          <div class="quick-cmd">
-            <span class="prompt" aria-hidden="true">$</span>
-            <code id="hero-cmd">pip install ynk &amp;&amp; ynk serve --open</code>
-            <button type="button" class="copy-btn" data-copy-target="hero-cmd" aria-label="Copy install command">Copy</button>
+          <div class="hero-install" data-tab-group>
+            <div class="mode-tabs" role="tablist" aria-label="Quick install registry">
+              <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-tab-target="hero-pypi">PyPI</button>
+              <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab-target="hero-npm">npm</button>
+            </div>
+            <div id="hero-pypi" class="quick-cmd">
+              <span class="prompt" aria-hidden="true">$</span>
+              <code id="hero-cmd-pypi">pip install ynk &amp;&amp; ynk serve --open</code>
+              <button type="button" class="copy-btn" data-copy-target="hero-cmd-pypi" aria-label="Copy PyPI install command">Copy</button>
+            </div>
+            <div id="hero-npm" class="quick-cmd hidden">
+              <span class="prompt" aria-hidden="true">$</span>
+              <code id="hero-cmd-npm">npx ynk-cli serve --open</code>
+              <button type="button" class="copy-btn" data-copy-target="hero-cmd-npm" aria-label="Copy npm command">Copy</button>
+            </div>
+            <div class="registry-links">
+              <a href="https://pypi.org/project/ynk/" target="_blank" rel="noopener noreferrer">PyPI: ynk</a>
+              <span class="registry-sep" aria-hidden="true">/</span>
+              <a href="https://pypi.org/project/ynk-cli/" target="_blank" rel="noopener noreferrer">PyPI: ynk-cli</a>
+              <span class="registry-sep" aria-hidden="true">/</span>
+              <a href="https://www.npmjs.com/package/ynk-cli" target="_blank" rel="noopener noreferrer">npm: ynk-cli</a>
+            </div>
           </div>
         </div>
       </div>
@@ -194,7 +212,11 @@
         Downloaded content belongs to its creators. Use <code>ynk</code> for personal archiving only and do not re-upload others' content.
       </p>
       <div class="footer-links">
-        <a href="https://github.com/1cbyc/ynk" target="_blank" rel="noopener noreferrer">github.com/1cbyc/ynk</a>
+        <a href="https://pypi.org/project/ynk/" target="_blank" rel="noopener noreferrer">PyPI</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://www.npmjs.com/package/ynk-cli" target="_blank" rel="noopener noreferrer">npm</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/1cbyc/ynk" target="_blank" rel="noopener noreferrer">GitHub</a>
         <span aria-hidden="true">·</span>
         <a href="https://github.com/1cbyc" target="_blank" rel="noopener noreferrer">Built by 1cbyc</a>
       </div>

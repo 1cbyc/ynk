@@ -2,7 +2,9 @@
 
 Local Instagram video downloader with a CLI and a local web UI.
 
-Built by [github.com/1cbyc](https://github.com/1cbyc).
+Built by [github.com/1cbyc](https://github.com/1cbyc). Docs at [ynk.nsisong.com](https://ynk.nsisong.com).
+
+Available on [PyPI (`ynk`)](https://pypi.org/project/ynk/), [PyPI (`ynk-cli`)](https://pypi.org/project/ynk-cli/), and [npm (`ynk-cli`)](https://www.npmjs.com/package/ynk-cli).
 
 ## What ynk does
 
