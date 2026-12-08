@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import time
 import zipfile
@@ -20,6 +21,8 @@ def _make_hosted_client(
     tmp_path: Path,
     *,
     download_limiter: IpRateLimiter | None = None,
+    docs_password: str | None = None,
+    docs_username: str | None = None,
 ) -> tuple[TestClient, Archive]:
     archive = Archive(tmp_path / "server.db")
     settings = Settings(
@@ -51,6 +54,8 @@ def _make_hosted_client(
         allowed_origins=["https://ynk.nsisong.com"],
         hosted_tmp_dir=tmp_path / "hosted-jobs",
         hosted_download_limiter=download_limiter,
+        docs_password=docs_password,
+        docs_username=docs_username,
     )
     return TestClient(app), archive
 
@@ -159,6 +164,31 @@ def test_hosted_rate_limit(tmp_path: Path) -> None:
         assert r1.status_code == 200
         r2 = client.post("/api/public/jobs", json={"inputs": "natgeo"})
         assert r2.status_code == 429
+    finally:
+        client.close()
+        archive.close()
+
+
+def test_hosted_docs_basic_auth(tmp_path: Path) -> None:
+    client, archive = _make_hosted_client(
+        tmp_path,
+        docs_username="admin",
+        docs_password="test-docs-secret",
+    )
+    try:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            unauth = client.get(path)
+            assert unauth.status_code == 401
+            assert "Basic" in unauth.headers.get("www-authenticate", "")
+
+        bad_creds = base64.b64encode(b"admin:wrong").decode("ascii")
+        wrong = client.get("/docs", headers={"Authorization": f"Basic {bad_creds}"})
+        assert wrong.status_code == 401
+
+        good_creds = base64.b64encode(b"admin:test-docs-secret").decode("ascii")
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            ok = client.get(path, headers={"Authorization": f"Basic {good_creds}"})
+            assert ok.status_code == 200
     finally:
         client.close()
         archive.close()

@@ -36,8 +36,6 @@ EventHandler = Callable[[ProgressEvent], None]
 
 
 class EventBus:
-    """Thread-safe publish/subscribe event bus for CLI and web SSE."""
-
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._subscribers: list[EventHandler] = []

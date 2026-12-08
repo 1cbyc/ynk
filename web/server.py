@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
 import json
 import os
@@ -48,6 +50,8 @@ from ynk.web.jobs import JobManager
 STATIC_DIR = Path(__file__).parent / "static"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_ALLOWED_ORIGINS = ["https://ynk.nsisong.com"]
+DEFAULT_DOCS_USERNAME = "admin"
+DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 
 
 class PreviewRequest(BaseModel):
@@ -90,6 +94,28 @@ def _parse_allowed_origins(override: list[str] | None) -> list[str]:
     return parsed or list(DEFAULT_ALLOWED_ORIGINS)
 
 
+def _check_docs_basic_auth(
+    auth_header: str | None,
+    expected_user: str,
+    expected_password: str,
+) -> bool:
+    if not auth_header:
+        return False
+    scheme, _, encoded = auth_header.partition(" ")
+    if scheme.lower() != "basic" or not encoded.strip():
+        return False
+    try:
+        decoded = base64.b64decode(encoded.strip()).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError):
+        return False
+    provided_user, sep, provided_password = decoded.partition(":")
+    if not sep:
+        return False
+    user_ok = secrets.compare_digest(provided_user, expected_user)
+    pass_ok = secrets.compare_digest(provided_password, expected_password)
+    return user_ok and pass_ok
+
+
 def create_app(
     *,
     adapter: InstagramAdapter | None = None,
@@ -101,6 +127,8 @@ def create_app(
     hosted_tmp_dir: Path | None = None,
     hosted_preview_limiter: IpRateLimiter | None = None,
     hosted_download_limiter: IpRateLimiter | None = None,
+    docs_password: str | None = None,
+    docs_username: str | None = None,
 ) -> FastAPI:
     setup_logging()
     is_hosted = (
@@ -108,6 +136,16 @@ def create_app(
         if hosted_mode is not None
         else os.environ.get("YNK_HOSTED_MODE", "").lower() in {"1", "true", "yes"}
     )
+    resolved_docs_password = (
+        docs_password
+        if docs_password is not None
+        else (os.environ.get("YNK_DOCS_PASSWORD", "").strip() or None)
+    )
+    env_docs_user = os.environ.get("YNK_DOCS_USERNAME", DEFAULT_DOCS_USERNAME).strip()
+    resolved_docs_username = (
+        docs_username if docs_username is not None else (env_docs_user or DEFAULT_DOCS_USERNAME)
+    )
+    enable_docs = (not is_hosted) or (resolved_docs_password is not None)
     origins = _parse_allowed_origins(allowed_origins)
     token = csrf_token or secrets.token_urlsafe(32)
     current_settings = settings or load_settings()
@@ -149,9 +187,9 @@ def create_app(
         title="ynk",
         version=__version__,
         lifespan=_lifespan,
-        docs_url=None if is_hosted else "/docs",
-        redoc_url=None if is_hosted else "/redoc",
-        openapi_url=None if is_hosted else "/openapi.json",
+        docs_url="/docs" if enable_docs else None,
+        redoc_url="/redoc" if enable_docs else None,
+        openapi_url="/openapi.json" if enable_docs else None,
     )
 
     if is_hosted:
@@ -176,6 +214,23 @@ def create_app(
     @app.middleware("http")
     async def _csrf_and_origin_guard(request: Request, call_next: Any) -> Response:
         path = request.url.path
+        if (
+            resolved_docs_password is not None
+            and path in DOCS_PATHS
+            and not _check_docs_basic_auth(
+                request.headers.get("authorization"),
+                resolved_docs_username,
+                resolved_docs_password,
+            )
+        ):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Authentication required."},
+                headers={
+                    "WWW-Authenticate": 'Basic realm="ynk API Docs"',
+                    "Cache-Control": "no-store",
+                },
+            )
         if is_hosted:
             if request.method == "OPTIONS":
                 response_opt: Response = await call_next(request)

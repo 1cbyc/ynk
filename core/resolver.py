@@ -32,7 +32,7 @@ _VALID_HOSTS = {
 
 
 class ResolveError(ValueError):
-    """Raised when an input cannot be resolved to an Instagram target."""
+    pass
 
 
 def resolve_one(raw: str) -> Target:

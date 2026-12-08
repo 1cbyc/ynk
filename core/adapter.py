@@ -32,40 +32,38 @@ logger = logging.getLogger("ynk.adapter")
 
 
 class AdapterError(Exception):
-    """Base error raised by the Instagram adapter."""
+    pass
 
 
 class PrivateProfileError(AdapterError):
-    """Raised when a profile is private and not followed by the viewer."""
+    pass
 
 
 class NotFoundError(AdapterError):
-    """Raised when a profile or post does not exist."""
+    pass
 
 
 class ProfileNotFoundError(NotFoundError):
-    """Raised when a profile or post does not exist."""
+    pass
 
 
 class LoginRequiredError(AdapterError):
-    """Raised when Instagram requires authentication for an action."""
+    pass
 
 
 class RateLimitError(AdapterError):
-    """Raised when Instagram rate-limits or temporarily blocks requests."""
+    pass
 
 
 class TwoFactorRequiredError(AdapterError):
-    """Raised when login requires a 2FA code."""
+    pass
 
 
 class AuthenticationError(AdapterError):
-    """Raised when login credentials or 2FA code are invalid."""
+    pass
 
 
 class InstagramAdapter(Protocol):
-    """Abstract interface over Instagram access."""
-
     def get_logged_in_user(self) -> str | None: ...
 
     def login(self, username: str, password: str, session_file: Path | None = None) -> None: ...
@@ -94,8 +92,6 @@ class InstagramAdapter(Protocol):
 
 
 class InstaloaderAdapter:
-    """Concrete InstagramAdapter backed by instaloader."""
-
     def __init__(self, session_username: str | None = None) -> None:
         self._loader = instaloader.Instaloader(
             download_pictures=False,

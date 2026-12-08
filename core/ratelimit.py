@@ -9,8 +9,6 @@ from collections.abc import Callable
 
 
 class RateLimiter:
-    """Enforces randomized delays between requests and exponential backoff."""
-
     def __init__(
         self,
         min_delay: float = 2.0,
