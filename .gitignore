@@ -14,4 +14,5 @@ htmlcov/
 *.sqlite3
 *.part
 .DS_Store
+.wrangler/
 docs/operations/
