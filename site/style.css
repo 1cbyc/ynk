@@ -1026,17 +1026,52 @@ td code {
 .footer-links {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.footer-links a {
+.footer-icon-link {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
   text-decoration: none;
+  transition-property: color, background-color, transform;
+  transition-duration: 140ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-.footer-links a:hover {
+.footer-icon-link:hover {
   color: var(--text);
-  text-decoration: underline;
+  background: var(--surface-2);
+}
+
+.footer-icon-link:active {
+  transform: scale(0.96);
+}
+
+.footer-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  margin: 0 4px;
+}
+
+.footer-author {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition-property: color, background-color;
+  transition-duration: 140ms;
+}
+
+.footer-author:hover {
+  color: var(--text);
+  background: var(--surface-2);
 }
 
 .hidden {
