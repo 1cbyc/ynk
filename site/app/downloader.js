@@ -55,7 +55,6 @@
   }
 
   function collectOptions(qualityOverride = null) {
-    const limitRaw = document.getElementById("h-limit").value;
     const minDur = document.getElementById("h-min-dur").value;
     const maxDur = document.getElementById("h-max-dur").value;
     return {
@@ -64,7 +63,7 @@
       tagged: document.getElementById("h-src-tagged").checked,
       stories: false,
       highlights: false,
-      limit: limitRaw ? Math.max(1, Math.min(10, Number(limitRaw))) : 5,
+      limit: 1,
       since: document.getElementById("h-since").value || null,
       until: document.getElementById("h-until").value || null,
       min_duration: minDur !== "" ? Number(minDur) : null,

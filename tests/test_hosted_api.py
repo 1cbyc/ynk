@@ -124,22 +124,24 @@ def test_hosted_preview_download_file_and_zip_flow(tmp_path: Path) -> None:
         )
         assert prev.status_code == 200
         data = prev.json()
-        assert data["limits"]["max_videos"] == 10
-        assert data["targets"][0]["total_videos"] == 2
+        assert data["limits"]["max_targets"] == 1
+        assert data["limits"]["max_videos"] == 1
+        assert data["targets"][0]["total_videos"] == 1
 
         too_many = client.post(
             "/api/public/preview",
-            json={"inputs": "a, b, c, d"},
+            json={"inputs": "a, b"},
             headers=headers,
         )
         assert too_many.status_code == 400
 
         created = client.post(
             "/api/public/jobs",
-            json={"inputs": "natgeo", "options": {"limit": 2}},
+            json={"inputs": "natgeo", "options": {"limit": 5}},
             headers=headers,
         )
         assert created.status_code == 200
+        assert created.json()["max_videos"] == 1
         job_id = created.json()["job_id"]
         token = created.json()["token"]
 
@@ -158,7 +160,7 @@ def test_hosted_preview_download_file_and_zip_flow(tmp_path: Path) -> None:
         assert detail["status"] == "completed"
         files = detail["files"]
         assert isinstance(files, list)
-        assert len(files) == 2
+        assert len(files) == 1
 
         first_name = files[0]["name"]
         dl = client.get(f"/api/public/jobs/{job_id}/files/{first_name}?token={token}")
@@ -171,7 +173,7 @@ def test_hosted_preview_download_file_and_zip_flow(tmp_path: Path) -> None:
         bundle = client.get(f"/api/public/jobs/{job_id}/bundle.zip?token={token}")
         assert bundle.status_code == 200
         with zipfile.ZipFile(io.BytesIO(bundle.content)) as zf:
-            assert len(zf.namelist()) == 2
+            assert len(zf.namelist()) == 1
     finally:
         client.close()
         archive.close()
@@ -251,7 +253,7 @@ def test_hosted_mp3_conversion_download_and_bundle(
         assert detail["quality"] == "mp3"
         files = detail["files"]
         assert isinstance(files, list)
-        assert len(files) == 2
+        assert len(files) == 1
         assert all(f["name"].endswith(".mp3") for f in files)
 
         dl = client.get(f"/api/public/jobs/{job_id}/files/{files[0]['name']}?token={token}")
@@ -263,7 +265,7 @@ def test_hosted_mp3_conversion_download_and_bundle(
         assert bundle.status_code == 200
         with zipfile.ZipFile(io.BytesIO(bundle.content)) as zf:
             names = zf.namelist()
-            assert len(names) == 2
+            assert len(names) == 1
             assert all(name.endswith(".mp3") for name in names)
     finally:
         client.close()

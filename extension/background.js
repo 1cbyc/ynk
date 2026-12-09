@@ -228,8 +228,10 @@ function buildOptions(settings, override = {}, isCloud = false) {
     quality,
   };
   const limit = override.limit !== undefined ? Number(override.limit) : Number(settings.defaultLimit);
-  if (Number.isFinite(limit) && limit >= 1) {
-    opts.limit = isCloud ? Math.min(10, Math.round(limit)) : Math.round(limit);
+  if (isCloud) {
+    opts.limit = 1;
+  } else if (Number.isFinite(limit) && limit >= 1) {
+    opts.limit = Math.round(limit);
   }
   return opts;
 }

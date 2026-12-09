@@ -33,9 +33,9 @@ from ynk.core.resolver import ResolveError, resolve_many
 
 logger = logging.getLogger("ynk.hosted")
 
-MAX_TARGETS_PER_REQUEST = 3
-MAX_VIDEOS_PER_JOB = 10
-DEFAULT_PUBLIC_LIMIT = 5
+MAX_TARGETS_PER_REQUEST = 1
+MAX_VIDEOS_PER_JOB = 1
+DEFAULT_PUBLIC_LIMIT = 1
 JOB_TTL_SECONDS = 20 * 60
 MAX_QUEUE_DEPTH = 15
 MAX_TOTAL_BYTES = 500 * 1024 * 1024
@@ -495,8 +495,9 @@ def register_hosted_routes(
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"Hosted mode supports up to {MAX_TARGETS_PER_REQUEST} targets per request. "
-                    "Install ynk locally for unlimited batch downloads."
+                    "Hosted mode supports 1 target and 1 video per request. "
+                    "Install ynk locally (`pip install ynk && ynk serve --open`) "
+                    "for unlimited batch downloads with your own browser session."
                 ),
             )
         clean_opts = sanitize_public_options(body.options)
@@ -564,7 +565,10 @@ def register_hosted_routes(
         if len(targets) > MAX_TARGETS_PER_REQUEST:
             raise HTTPException(
                 status_code=400,
-                detail=f"Hosted mode supports up to {MAX_TARGETS_PER_REQUEST} targets per job.",
+                detail=(
+                    "Hosted mode supports 1 target and 1 video per job. "
+                    "Run `pip install ynk && ynk serve --open` locally for unlimited downloads."
+                ),
             )
         job = store.enqueue(body.inputs, targets, body.options)
         return {

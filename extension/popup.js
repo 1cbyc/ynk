@@ -6,7 +6,7 @@ const TERMINAL_STATUSES = new Set(["completed", "partial", "failed", "cancelled"
 const MODE_HINTS = {
   auto: "Uses your local ynk server when running, otherwise downloads through Cloud mode.",
   local: "Talks only to your local ynk server (ynk serve). Keeps videos in your local archive.",
-  cloud: "Downloads public Reels and Posts directly to Chrome Downloads without running a local server.",
+  cloud: "Downloads 1 public video per request to Chrome Downloads without a local server. Run ynk locally for unlimited batch downloads.",
 };
 
 const uiState = {

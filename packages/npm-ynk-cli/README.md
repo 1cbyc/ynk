@@ -22,4 +22,4 @@ ynk get natgeo
 ynk serve --open
 ```
 
-On first run, `ynk-cli` automatically reuses an existing Python `ynk` installation, runs via `uvx` if available, or sets up an isolated Python virtual environment in your user cache directory with `ynk==0.1.0`.
+On first run, `ynk-cli` automatically reuses an existing Python `ynk` installation, runs via `uvx` if available, or sets up an isolated Python virtual environment in your user cache directory with the matching `ynk` release.
