@@ -1,0 +1,146 @@
+<!-- ynk Chrome extension popup | Built by github.com/1cbyc -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ynk</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 4v11" />
+          <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+          <path d="M5 19.5h14" />
+        </svg>
+      </span>
+      <span class="logo">ynk</span>
+    </div>
+    <div class="topbar-right">
+      <span id="backend-pill" class="pill pill-muted">Checking...</span>
+      <button id="btn-open-ui" type="button" class="icon-btn hidden" title="Open local ynk web UI" aria-label="Open local ynk web UI">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 3h7v7" />
+          <path d="M10 14 21 3" />
+          <path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Extension views">
+    <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="download">Download</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="jobs">
+      <span>Jobs</span>
+      <span id="jobs-badge" class="tab-badge hidden">0</span>
+    </button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="settings">Settings</button>
+  </nav>
+
+  <main class="body">
+    <section id="panel-download" class="panel" role="tabpanel">
+      <div id="detected-bar" class="detected-bar hidden">
+        <span class="detected-dot" aria-hidden="true"></span>
+        <span id="detected-text" class="detected-text"></span>
+        <button id="btn-use-detected" type="button" class="text-btn">Use</button>
+      </div>
+
+      <label for="input-targets" class="label">Instagram URL or username</label>
+      <textarea
+        id="input-targets"
+        rows="2"
+        spellcheck="false"
+        placeholder="https://www.instagram.com/reel/SHORTCODE/&#10;natgeo"
+      ></textarea>
+
+      <div class="controls-row">
+        <div class="chips">
+          <label class="chip"><input type="checkbox" id="opt-posts" checked /><span>Posts</span></label>
+          <label class="chip"><input type="checkbox" id="opt-reels" checked /><span>Reels</span></label>
+          <label class="chip"><input type="checkbox" id="opt-tagged" /><span>Tagged</span></label>
+        </div>
+        <label class="limit-wrap">
+          <span>Max</span>
+          <input type="number" id="opt-limit" min="1" max="50" value="5" />
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="btn-preview" type="button" class="btn">Preview</button>
+        <button id="btn-download" type="button" class="btn btn-primary">Download videos</button>
+      </div>
+
+      <div id="error-box" class="alert alert-error hidden" role="alert"></div>
+
+      <div id="preview-box" class="preview-box hidden">
+        <div class="preview-head">
+          <strong id="preview-title">Preview</strong>
+          <button id="btn-close-preview" type="button" class="text-btn">Hide</button>
+        </div>
+        <div id="preview-items" class="stack-sm"></div>
+      </div>
+    </section>
+
+    <section id="panel-jobs" class="panel hidden" role="tabpanel">
+      <div class="panel-toolbar">
+        <span class="muted">Recent downloads</span>
+        <div class="toolbar-actions">
+          <button id="btn-open-folder" type="button" class="text-btn hidden">Open folder</button>
+          <button id="btn-clear-finished" type="button" class="text-btn hidden">Clear finished</button>
+        </div>
+      </div>
+      <div id="jobs-list" class="stack"></div>
+    </section>
+
+    <section id="panel-settings" class="panel hidden" role="tabpanel">
+      <div class="stack">
+        <div class="field-group">
+          <span class="label">Download mode</span>
+          <div class="mode-group" role="radiogroup" aria-label="Download mode">
+            <button type="button" class="mode-btn" data-mode="auto">Auto</button>
+            <button type="button" class="mode-btn" data-mode="local">Local</button>
+            <button type="button" class="mode-btn" data-mode="cloud">Cloud</button>
+          </div>
+          <p id="mode-hint" class="hint"></p>
+        </div>
+
+        <label class="field-group">
+          <span class="label">Local server URL</span>
+          <input type="text" id="set-local-url" class="mono" placeholder="http://127.0.0.1:8765" />
+        </label>
+
+        <label class="field-group">
+          <span class="label">Default profile video limit</span>
+          <input type="number" id="set-default-limit" min="1" max="50" value="5" />
+        </label>
+
+        <label class="check-row">
+          <input type="checkbox" id="set-inline-buttons" checked />
+          <span>Show floating download button on Instagram</span>
+        </label>
+
+        <label class="check-row">
+          <input type="checkbox" id="set-auto-save" checked />
+          <span>Auto-save Cloud downloads to Chrome Downloads</span>
+        </label>
+
+        <div class="actions">
+          <button id="btn-save-settings" type="button" class="btn btn-primary">Save settings</button>
+          <span id="settings-feedback" class="muted"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Personal archiving only.</span>
+    <a href="https://ynk.nsisong.com" target="_blank" rel="noopener noreferrer">ynk.nsisong.com</a>
+  </footer>
+
+  <script src="lib/target.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

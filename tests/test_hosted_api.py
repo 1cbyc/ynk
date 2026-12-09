@@ -87,6 +87,21 @@ def test_hosted_blocks_local_only_endpoints_and_bad_origins(tmp_path: Path) -> N
             headers={"Origin": "https://evil.example"},
         )
         assert bad_origin.status_code == 403
+
+        ext_origin = "chrome-extension://" + "a" * 32
+        ext_ok = client.post(
+            "/api/public/preview",
+            json={"inputs": "natgeo"},
+            headers={"Origin": ext_origin},
+        )
+        assert ext_ok.status_code == 200
+
+        ext_bad = client.post(
+            "/api/public/preview",
+            json={"inputs": "natgeo"},
+            headers={"Origin": "chrome-extension://not-a-valid-id"},
+        )
+        assert ext_bad.status_code == 403
     finally:
         client.close()
         archive.close()

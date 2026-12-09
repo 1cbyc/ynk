@@ -8,6 +8,7 @@ import binascii
 import contextlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -52,6 +53,18 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_ALLOWED_ORIGINS = ["https://ynk.nsisong.com"]
 DEFAULT_DOCS_USERNAME = "admin"
 DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+_EXTENSION_ID_RE = re.compile(r"^[a-p]{32}$")
+_EXTENSION_SCHEMES = {"chrome-extension", "moz-extension"}
+
+
+def _is_extension_origin(origin: str) -> bool:
+    parsed = urlparse(origin)
+    if parsed.scheme not in _EXTENSION_SCHEMES:
+        return False
+    host = parsed.hostname or ""
+    if parsed.scheme == "chrome-extension":
+        return bool(_EXTENSION_ID_RE.match(host))
+    return bool(host)
 
 
 class PreviewRequest(BaseModel):
@@ -196,6 +209,7 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
+            allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[a-zA-Z0-9-]+)$",
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Content-Type", "X-Job-Token"],
@@ -254,7 +268,11 @@ def create_app(
                 "DELETE",
             }:
                 hosted_origin = (request.headers.get("origin") or "").rstrip("/")
-                if hosted_origin and hosted_origin not in origins:
+                if (
+                    hosted_origin
+                    and hosted_origin not in origins
+                    and not _is_extension_origin(hosted_origin)
+                ):
                     return JSONResponse(
                         status_code=403,
                         content={"detail": "Cross-origin request blocked."},
@@ -272,7 +290,11 @@ def create_app(
             if origin:
                 parsed = urlparse(origin)
                 request_host = request.url.hostname
-                if parsed.hostname not in LOCAL_HOSTS and parsed.hostname != request_host:
+                if (
+                    parsed.hostname not in LOCAL_HOSTS
+                    and parsed.hostname != request_host
+                    and not _is_extension_origin(origin)
+                ):
                     return JSONResponse(
                         status_code=403,
                         content={"detail": "Cross-origin request blocked."},

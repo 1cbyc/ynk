@@ -67,6 +67,21 @@ def test_csrf_and_origin_protection(tmp_path: Path) -> None:
         data = r_ok.json()
         assert data["targets"][0]["total_videos"] == 1
         assert data["targets"][0]["counts_by_source"] == {"reels": 1}
+
+        ext_origin = "chrome-extension://" + "a" * 32
+        r_ext_no_tok = client.post(
+            "/api/preview",
+            json={"inputs": "natgeo"},
+            headers={"Origin": ext_origin},
+        )
+        assert r_ext_no_tok.status_code == 403
+
+        r_ext_ok = client.post(
+            "/api/preview",
+            json={"inputs": "natgeo"},
+            headers={"X-YNK-Token": token, "Origin": ext_origin},
+        )
+        assert r_ext_ok.status_code == 200
     finally:
         client.app.state.job_manager.shutdown()  # type: ignore[attr-defined]
         archive.close()

@@ -5,5 +5,6 @@ recursive-include web *.py
 recursive-include web/static *
 prune site
 prune packages
+prune extension
 prune tests
 prune docs
