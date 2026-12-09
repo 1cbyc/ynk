@@ -5,12 +5,21 @@ from collections.abc import Callable, Iterator
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import pytest
 from ynk.config import Settings
 from ynk.core.adapter import RateLimitError
 from ynk.core.archive import Archive
-from ynk.core.downloader import DownloadEngine
+from ynk.core.downloader import DownloadEngine, render_filename
 from ynk.core.events import EventBus, EventType, ProgressEvent
-from ynk.core.models import DownloadOptions, JobStatus, MediaItem, ProfileInfo, Source, Target
+from ynk.core.models import (
+    DownloadOptions,
+    JobStatus,
+    MediaItem,
+    ProfileInfo,
+    Source,
+    Target,
+    VideoQuality,
+)
 from ynk.core.ratelimit import RateLimiter
 
 
@@ -219,5 +228,56 @@ def test_blocked_pauses_job_and_emits_event(tmp_path: Path) -> None:
         assert summary.status == JobStatus.BLOCKED
         assert summary.downloaded == 1
         assert any(e.type == EventType.BLOCKED for e in events)
+    finally:
+        archive.close()
+
+
+def test_quality_filenames_and_mp3_transcode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = _item("QUAL99", day=14)
+    assert (
+        render_filename(item, "{date}_{shortcode}", VideoQuality.BEST)
+        == "2026-01-14_120000_QUAL99.mp4"
+    )
+    assert (
+        render_filename(item, "{date}_{shortcode}", VideoQuality.P480)
+        == "2026-01-14_120000_QUAL99_480p.mp4"
+    )
+    assert (
+        render_filename(item, "{date}_{shortcode}", VideoQuality.MP3)
+        == "2026-01-14_120000_QUAL99.mp3"
+    )
+
+    def fake_transcode(src_path: Path, dest_path: Path, quality: VideoQuality) -> int:
+        assert src_path.exists()
+        assert quality == VideoQuality.MP3
+        payload = b"ID3-fake-mp3"
+        dest_path.write_bytes(payload)
+        return len(payload)
+
+    monkeypatch.setattr("ynk.core.downloader.transcode_media", fake_transcode)
+
+    adapter = FakeAdapter(profile_items={"natgeo": [item]})
+    engine, archive, _ = _engine(tmp_path, adapter)
+    try:
+        hd = engine.run(
+            [Target(kind="profile", value="natgeo")],
+            DownloadOptions(quality=VideoQuality.BEST),
+        )
+        assert hd.downloaded == 1
+        assert (
+            tmp_path / "downloads" / "natgeo" / "posts" / "2026-01-14_120000_QUAL99.mp4"
+        ).exists()
+
+        mp3 = engine.run(
+            [Target(kind="profile", value="natgeo")],
+            DownloadOptions(quality=VideoQuality.MP3),
+        )
+        assert mp3.downloaded == 1
+        assert mp3.skipped == 0
+        mp3_file = tmp_path / "downloads" / "natgeo" / "posts" / "2026-01-14_120000_QUAL99.mp3"
+        assert mp3_file.exists()
+        assert mp3_file.read_bytes() == b"ID3-fake-mp3"
     finally:
         archive.close()

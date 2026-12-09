@@ -7,10 +7,11 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from ynk.config import Settings
 from ynk.core.archive import Archive
-from ynk.core.models import MediaItem, Source
+from ynk.core.models import MediaItem, Source, VideoQuality
 from ynk.web.hosted import IpRateLimiter
 from ynk.web.server import create_app
 
@@ -65,7 +66,10 @@ def test_hosted_blocks_local_only_endpoints_and_bad_origins(tmp_path: Path) -> N
     try:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json()["mode"] == "hosted"
+        health_json = health.json()
+        assert health_json["mode"] == "hosted"
+        assert "ffmpeg" in health_json
+        assert health_json["qualities"] == ["best", "720p", "480p", "360p", "mp3"]
 
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404
@@ -74,7 +78,9 @@ def test_hosted_blocks_local_only_endpoints_and_bad_origins(tmp_path: Path) -> N
             ("GET", "/api/settings"),
             ("GET", "/api/history"),
             ("GET", "/api/session"),
+            ("GET", "/api/session/browsers"),
             ("POST", "/api/login"),
+            ("POST", "/api/login/browser"),
             ("POST", "/api/open-folder"),
             ("POST", "/api/jobs"),
         ]:
@@ -204,6 +210,61 @@ def test_hosted_docs_basic_auth(tmp_path: Path) -> None:
         for path in ("/docs", "/redoc", "/openapi.json"):
             ok = client.get(path, headers={"Authorization": f"Basic {good_creds}"})
             assert ok.status_code == 200
+    finally:
+        client.close()
+        archive.close()
+
+
+def test_hosted_mp3_conversion_download_and_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_transcode(src_path: Path, dest_path: Path, quality: VideoQuality) -> int:
+        assert src_path.exists()
+        assert quality == VideoQuality.MP3
+        payload = b"ID3-hosted-mp3"
+        dest_path.write_bytes(payload)
+        return len(payload)
+
+    monkeypatch.setattr("ynk.core.downloader.transcode_media", fake_transcode)
+    client, archive = _make_hosted_client(tmp_path)
+    headers = {"Origin": "https://ynk.nsisong.com"}
+    try:
+        created = client.post(
+            "/api/public/jobs",
+            json={"inputs": "natgeo", "options": {"limit": 2, "quality": "mp3"}},
+            headers=headers,
+        )
+        assert created.status_code == 200
+        job_id = created.json()["job_id"]
+        token = created.json()["token"]
+
+        detail: dict[str, object] = {}
+        for _ in range(60):
+            resp = client.get(f"/api/public/jobs/{job_id}?token={token}")
+            assert resp.status_code == 200
+            detail = resp.json()
+            if detail["status"] == "completed":
+                break
+            time.sleep(0.05)
+
+        assert detail["status"] == "completed"
+        assert detail["quality"] == "mp3"
+        files = detail["files"]
+        assert isinstance(files, list)
+        assert len(files) == 2
+        assert all(f["name"].endswith(".mp3") for f in files)
+
+        dl = client.get(f"/api/public/jobs/{job_id}/files/{files[0]['name']}?token={token}")
+        assert dl.status_code == 200
+        assert dl.headers["content-type"].startswith("audio/mpeg")
+        assert dl.content == b"ID3-hosted-mp3"
+
+        bundle = client.get(f"/api/public/jobs/{job_id}/bundle.zip?token={token}")
+        assert bundle.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(bundle.content)) as zf:
+            names = zf.namelist()
+            assert len(names) == 2
+            assert all(name.endswith(".mp3") for name in names)
     finally:
         client.close()
         archive.close()

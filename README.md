@@ -78,7 +78,10 @@ ynk get natgeo
 # Download a single reel or post
 ynk get https://www.instagram.com/reel/SHORTCODE/
 
-# Log in (interactive, supports 2FA; saves session cookie only with 0600 permissions)
+# Import your local browser Instagram session (recommended: no password needed, saved with 0600 permissions)
+ynk login --from-browser auto
+
+# Or log in interactively with password + 2FA
 ynk login your_username
 
 # Re-sync all previously downloaded profiles (incremental: skips already downloaded videos)
@@ -112,6 +115,7 @@ Accepts usernames (`natgeo`, `@natgeo`), profile URLs, `/natgeo/reels/`, and pos
 | `--min-duration SEC` | Minimum video duration in seconds (when metadata has it) |
 | `--max-duration SEC` | Maximum video duration in seconds (when metadata has it) |
 | `--newest-first / --oldest-first` | Download order (default: newest first) |
+| `--quality / -q` | Output quality or format: `best` (original HD), `720p`, `480p`, `360p`, or `mp3` |
 | `--out DIR` | Output directory (default: `~/ynk-downloads`) |
 | `--template STR` | Filename template (`{username}`, `{shortcode}`, `{date}`, `{source}`, `{slide}`, `{caption_short}`) |
 | `--metadata` | Write a `.json` sidecar next to each video |
@@ -122,7 +126,8 @@ Exit codes: `0` = ok, `1` = partial failure, `2` = bad input, `3` = blocked or l
 
 ### Other commands
 
-- `ynk login <username>`: Interactive login with 2FA support. Never stores your password; saves only the session file with `0600` permissions.
+- `ynk login --from-browser <auto|firefox|chrome|brave|edge|arc|safari>`: Recommended. Imports your already-logged-in local browser Instagram session (never touches any remote server; saves only the session file with `0600` permissions). Also supports `--cookies PATH` for local `cookies.txt` or Firefox `cookies.sqlite` files.
+- `ynk login <username>`: Interactive password login with 2FA support. Never stores your password; saves only the session file with `0600` permissions.
 - `ynk logout`: Remove the saved session file.
 - `ynk whoami`: Show the currently logged-in username.
 - `ynk sync`: Re-run all previously downloaded profiles to fetch only new videos.

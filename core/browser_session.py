@@ -1,0 +1,370 @@
+from __future__ import annotations
+
+import contextlib
+import importlib
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from http.cookiejar import CookieJar
+from pathlib import Path
+from typing import Any
+
+from ynk.core.adapter import AdapterError
+
+INSTAGRAM_DOMAIN = "instagram.com"
+REQUIRED_COOKIES = ("sessionid", "csrftoken")
+
+
+class BrowserSessionError(AdapterError):
+    pass
+
+
+@dataclass(frozen=True)
+class BrowserSpec:
+    id: str
+    label: str
+
+
+BROWSER_SPECS: tuple[BrowserSpec, ...] = (
+    BrowserSpec("firefox", "Firefox"),
+    BrowserSpec("chrome", "Google Chrome"),
+    BrowserSpec("brave", "Brave"),
+    BrowserSpec("edge", "Microsoft Edge"),
+    BrowserSpec("arc", "Arc"),
+    BrowserSpec("chromium", "Chromium"),
+    BrowserSpec("vivaldi", "Vivaldi"),
+    BrowserSpec("opera", "Opera"),
+    BrowserSpec("safari", "Safari"),
+)
+
+BROWSER_BY_ID: dict[str, BrowserSpec] = {spec.id: spec for spec in BROWSER_SPECS}
+SUPPORTED_BROWSERS: tuple[str, ...] = ("auto", *(spec.id for spec in BROWSER_SPECS))
+
+
+def _home_dir() -> Path:
+    return Path.home()
+
+
+def _candidate_cookie_paths(browser_id: str, platform: str | None = None) -> list[Path]:
+    plat = platform or sys.platform
+    home = _home_dir()
+    local_app_data = Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
+    app_data = Path(os.environ.get("APPDATA", str(home / "AppData" / "Roaming")))
+
+    if browser_id == "firefox":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Firefox" / "Profiles"]
+        if plat.startswith("win"):
+            return [app_data / "Mozilla" / "Firefox" / "Profiles"]
+        return [
+            home / ".mozilla" / "firefox",
+            home / "snap" / "firefox" / "common" / ".mozilla" / "firefox",
+            home / ".var" / "app" / "org.mozilla.firefox" / ".mozilla" / "firefox",
+        ]
+
+    if browser_id == "chrome":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Google" / "Chrome"]
+        if plat.startswith("win"):
+            return [local_app_data / "Google" / "Chrome" / "User Data"]
+        return [home / ".config" / "google-chrome"]
+
+    if browser_id == "brave":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser"]
+        if plat.startswith("win"):
+            return [local_app_data / "BraveSoftware" / "Brave-Browser" / "User Data"]
+        return [home / ".config" / "BraveSoftware" / "Brave-Browser"]
+
+    if browser_id == "edge":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Microsoft Edge"]
+        if plat.startswith("win"):
+            return [local_app_data / "Microsoft" / "Edge" / "User Data"]
+        return [home / ".config" / "microsoft-edge"]
+
+    if browser_id == "arc":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Arc" / "User Data"]
+        if plat.startswith("win"):
+            return [local_app_data / "Packages"]
+        return []
+
+    if browser_id == "chromium":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Chromium"]
+        if plat.startswith("win"):
+            return [local_app_data / "Chromium" / "User Data"]
+        return [home / ".config" / "chromium", home / "snap" / "chromium" / "common" / "chromium"]
+
+    if browser_id == "vivaldi":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Vivaldi"]
+        if plat.startswith("win"):
+            return [local_app_data / "Vivaldi" / "User Data"]
+        return [home / ".config" / "vivaldi"]
+
+    if browser_id == "opera":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "com.operasoftware.Opera"]
+        if plat.startswith("win"):
+            return [app_data / "Opera Software" / "Opera Stable"]
+        return [home / ".config" / "opera"]
+
+    if browser_id == "safari":
+        if plat == "darwin":
+            return [
+                home
+                / "Library"
+                / "Containers"
+                / "com.apple.Safari"
+                / "Data"
+                / "Library"
+                / "Cookies"
+                / "Cookies.binarycookies",
+                home / "Library" / "Cookies" / "Cookies.binarycookies",
+            ]
+        return []
+
+    return []
+
+
+def detect_browsers(platform: str | None = None) -> list[dict[str, Any]]:
+    plat = platform or sys.platform
+    results: list[dict[str, Any]] = []
+    for spec in BROWSER_SPECS:
+        if spec.id == "safari" and plat != "darwin":
+            continue
+        paths = _candidate_cookie_paths(spec.id, plat)
+        detected = any(path.exists() for path in paths)
+        results.append(
+            {
+                "id": spec.id,
+                "label": spec.label,
+                "detected": detected,
+            }
+        )
+    return results
+
+
+def _is_instagram_host(host: str) -> bool:
+    clean = host.strip().lower().lstrip(".")
+    return clean == INSTAGRAM_DOMAIN or clean.endswith(f".{INSTAGRAM_DOMAIN}")
+
+
+def _cookies_from_jar(jar: CookieJar) -> dict[str, str]:
+    now = time.time()
+    cookies: dict[str, str] = {}
+    for cookie in jar:
+        if not _is_instagram_host(cookie.domain or ""):
+            continue
+        if cookie.expires is not None and cookie.expires > 0 and cookie.expires < now:
+            continue
+        if cookie.name and cookie.value is not None:
+            cookies[str(cookie.name)] = str(cookie.value)
+    return cookies
+
+
+def _read_firefox_sqlite(sqlite_path: Path) -> dict[str, str]:
+    now = int(time.time())
+    cookies: dict[str, str] = {}
+    with tempfile.TemporaryDirectory(prefix="ynk-ff-") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        with contextlib.suppress(OSError):
+            os.chmod(tmp_root, 0o700)
+        copied_db = tmp_root / "cookies.sqlite"
+        shutil.copy2(sqlite_path, copied_db)
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(f"{sqlite_path}{suffix}")
+            if sidecar.exists():
+                with contextlib.suppress(OSError):
+                    shutil.copy2(sidecar, tmp_root / f"cookies.sqlite{suffix}")
+
+        conn = sqlite3.connect(f"file:{copied_db}?mode=ro", uri=True)
+        try:
+            rows = conn.execute(
+                "SELECT host, name, value, expiry FROM moz_cookies WHERE host LIKE '%instagram.com'"
+            ).fetchall()
+        finally:
+            conn.close()
+
+    for host, name, value, expiry in rows:
+        if not _is_instagram_host(str(host or "")):
+            continue
+        if expiry and int(expiry) > 0 and int(expiry) < now:
+            continue
+        if name and value is not None:
+            cookies[str(name)] = str(value)
+    return cookies
+
+
+def _find_firefox_cookie_files(platform: str | None = None) -> list[Path]:
+    files: list[Path] = []
+    for root in _candidate_cookie_paths("firefox", platform):
+        if not root.exists():
+            continue
+        for candidate in root.glob("*/cookies.sqlite"):
+            if candidate.is_file():
+                files.append(candidate)
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return files
+
+
+def _read_firefox_cookies_native(platform: str | None = None) -> dict[str, str]:
+    for sqlite_path in _find_firefox_cookie_files(platform):
+        with contextlib.suppress(OSError, sqlite3.Error):
+            cookies = _read_firefox_sqlite(sqlite_path)
+            if _has_session_cookies(cookies):
+                return cookies
+    return {}
+
+
+def parse_netscape_cookies(cookie_file: Path) -> dict[str, str]:
+    now = int(time.time())
+    cookies: dict[str, str] = {}
+    try:
+        lines = cookie_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        raise BrowserSessionError(f"Could not read cookie file {cookie_file}: {exc}") from exc
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#HttpOnly_"):
+            line = line[len("#HttpOnly_") :]
+        elif line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 7:
+            continue
+        host, _include_sub, _path, _secure, expiry_raw, name, value = parts[:7]
+        if not _is_instagram_host(host):
+            continue
+        with contextlib.suppress(ValueError):
+            expiry = int(expiry_raw)
+            if expiry > 0 and expiry < now:
+                continue
+        if name:
+            cookies[name] = value
+    return cookies
+
+
+def _has_session_cookies(cookies: dict[str, str]) -> bool:
+    return all(bool(cookies.get(key)) for key in REQUIRED_COOKIES)
+
+
+def _load_browser_cookie3() -> Any | None:
+    try:
+        return importlib.import_module("browser_cookie3")
+    except ImportError:
+        return None
+
+
+def _extract_from_single_browser(browser_id: str) -> dict[str, str]:
+    spec = BROWSER_BY_ID.get(browser_id)
+    if spec is None:
+        supported = ", ".join(SUPPORTED_BROWSERS)
+        raise BrowserSessionError(f"Unsupported browser '{browser_id}'. Supported: {supported}.")
+
+    bc3 = _load_browser_cookie3()
+    bc3_error: Exception | None = None
+
+    if bc3 is not None:
+        loader: Callable[..., CookieJar] | None = getattr(bc3, browser_id, None)
+        if loader is not None:
+            try:
+                jar = loader(domain_name=INSTAGRAM_DOMAIN)
+                cookies = _cookies_from_jar(jar)
+                if _has_session_cookies(cookies):
+                    return cookies
+            except Exception as exc:
+                bc3_error = exc
+
+    if browser_id == "firefox":
+        native_cookies = _read_firefox_cookies_native()
+        if _has_session_cookies(native_cookies):
+            return native_cookies
+
+    if bc3 is None and browser_id != "firefox":
+        raise BrowserSessionError(
+            f"Reading cookies from {spec.label} requires `browser-cookie3`. "
+            "Install it with `pip install browser-cookie3` or use Firefox / `--cookies`."
+        )
+
+    if bc3_error is not None:
+        detail = str(bc3_error).strip()
+        if browser_id == "safari" and sys.platform == "darwin":
+            raise BrowserSessionError(
+                "Could not read Safari cookies (macOS requires Full Disk Access for your "
+                "terminal). Try Chrome or Firefox instead."
+            ) from bc3_error
+        lower_detail = detail.lower()
+        if any(tok in lower_detail for tok in ("keychain", "permission", "denied")):
+            raise BrowserSessionError(
+                f"Permission denied reading {spec.label} cookies. "
+                f"Allow OS keychain access when prompted, or try Firefox."
+            ) from bc3_error
+        raise BrowserSessionError(
+            f"Could not read Instagram session from {spec.label}: {detail}"
+        ) from bc3_error
+
+    raise BrowserSessionError(
+        f"No active Instagram session found in {spec.label}. "
+        f"Sign in to instagram.com in {spec.label} and try again."
+    )
+
+
+def extract_instagram_cookies(
+    browser: str = "auto",
+    *,
+    cookie_file: Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    if cookie_file is not None:
+        resolved = cookie_file.expanduser()
+        if not resolved.exists() or not resolved.is_file():
+            raise BrowserSessionError(f"Cookie file not found: {resolved}")
+        header = resolved.read_bytes()[:16]
+        if header.startswith(b"SQLite format 3"):
+            cookies = _read_firefox_sqlite(resolved)
+            source = "firefox-sqlite"
+        else:
+            cookies = parse_netscape_cookies(resolved)
+            source = "cookies-file"
+        if not _has_session_cookies(cookies):
+            raise BrowserSessionError(
+                "No logged-in Instagram session cookies (`sessionid` and `csrftoken`) found in "
+                f"{resolved.name}."
+            )
+        return source, cookies
+
+    clean_browser = browser.strip().lower() or "auto"
+    if clean_browser == "auto":
+        candidates = detect_browsers()
+        ordered_ids = [entry["id"] for entry in candidates if entry["detected"]]
+        if not ordered_ids:
+            ordered_ids = [entry["id"] for entry in candidates]
+        last_error: BrowserSessionError | None = None
+        for browser_id in ordered_ids:
+            try:
+                cookies = _extract_from_single_browser(browser_id)
+                if _has_session_cookies(cookies):
+                    return browser_id, cookies
+            except BrowserSessionError as exc:
+                last_error = exc
+        if last_error is not None:
+            raise BrowserSessionError(
+                "No logged-in Instagram session found in your installed browsers. "
+                "Open instagram.com in Chrome or Firefox, sign in, and try again."
+            ) from last_error
+        raise BrowserSessionError(
+            "No supported browsers detected on this machine. Use `--cookies` or password login."
+        )
+
+    cookies = _extract_from_single_browser(clean_browser)
+    return clean_browser, cookies

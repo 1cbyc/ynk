@@ -224,13 +224,21 @@ textarea {
 
 textarea,
 input[type="text"],
-input[type="number"] {
+input[type="number"],
+.select-input {
   width: 100%;
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
+  font: inherit;
+}
+
+.quality-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 textarea {

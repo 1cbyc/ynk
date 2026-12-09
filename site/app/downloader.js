@@ -49,7 +49,12 @@
     errBox.classList.remove("hidden");
   }
 
-  function collectOptions() {
+  function getSelectedQuality() {
+    const checked = document.querySelector('input[name="h-quality"]:checked');
+    return checked ? checked.value : "best";
+  }
+
+  function collectOptions(qualityOverride = null) {
     const limitRaw = document.getElementById("h-limit").value;
     const minDur = document.getElementById("h-min-dur").value;
     const maxDur = document.getElementById("h-max-dur").value;
@@ -65,6 +70,7 @@
       min_duration: minDur !== "" ? Number(minDur) : null,
       max_duration: maxDur !== "" ? Number(maxDur) : null,
       oldest_first: document.getElementById("h-oldest").checked,
+      quality: qualityOverride || getSelectedQuality(),
     };
   }
 
@@ -87,7 +93,7 @@
   async function checkHealth() {
     try {
       const data = await apiFetch("/api/health");
-      statusBadge.textContent = `API online · v${data.version || "0.1.1"}`;
+      statusBadge.textContent = `API online · v${data.version || "0.1.2"}`;
       statusBadge.classList.add("is-ok");
     } catch {
       statusBadge.textContent = "API unreachable";
@@ -115,15 +121,27 @@
           .map(([k, v]) => `${escapeHtml(k)}: ${v}`)
           .join(" · ");
         const itemsHtml = (entry.items || [])
-          .map(
-            (item) =>
-              `<div class="app-item-row">
+          .map((item) => {
+            const dims = item.width && item.height ? `${item.width}x${item.height}` : "";
+            const hdLabel = dims ? `Download HD ${dims}` : "Download HD";
+            const itemUrl = `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`;
+            return `<div class="app-item-row">
+              <div class="app-item-info">
                 <span class="mono">${escapeHtml(item.shortcode)}${item.slide ? `#${item.slide}` : ""}</span>
                 <span class="app-tag">${escapeHtml(item.source)}</span>
+                ${dims ? `<span class="app-tag">${escapeHtml(dims)}</span>` : ""}
                 <span class="muted">${escapeHtml((item.taken_at || "").slice(0, 10))}</span>
                 <span class="app-caption">${escapeHtml(item.caption || "")}</span>
-              </div>`
-          )
+              </div>
+              <div class="app-quality-actions">
+                <button class="btn btn-sm btn-primary" type="button" data-quick-url="${escapeHtml(itemUrl)}" data-quick-quality="best">${escapeHtml(hdLabel)}</button>
+                <button class="btn btn-sm" type="button" data-quick-url="${escapeHtml(itemUrl)}" data-quick-quality="720p">720p</button>
+                <button class="btn btn-sm" type="button" data-quick-url="${escapeHtml(itemUrl)}" data-quick-quality="480p">480p</button>
+                <button class="btn btn-sm" type="button" data-quick-url="${escapeHtml(itemUrl)}" data-quick-quality="360p">360p</button>
+                <button class="btn btn-sm" type="button" data-quick-url="${escapeHtml(itemUrl)}" data-quick-quality="mp3">Convert to MP3</button>
+              </div>
+            </div>`;
+          })
           .join("");
         return `<div class="app-preview-block">
           <div class="app-preview-head">
@@ -173,11 +191,12 @@
           ${files
             .map((f) => {
               const fileUrl = `${API_BASE}/api/public/jobs/${encodeURIComponent(job.id)}/files/${encodeURIComponent(f.name)}?token=${encodeURIComponent(token)}`;
+              const isAudio = f.name.toLowerCase().endsWith(".mp3");
               return `<div class="app-file-row">
                 <span class="mono">${escapeHtml(f.name)}</span>
                 <div class="app-file-actions">
                   <span class="muted">${formatBytes(f.size_bytes)}</span>
-                  <a class="btn btn-sm" href="${fileUrl}">Download MP4</a>
+                  <a class="btn btn-sm" href="${fileUrl}">${isAudio ? "Download MP3" : "Download MP4"}</a>
                 </div>
               </div>`;
             })
@@ -185,9 +204,16 @@
         </div>`
       : "";
 
+    const qualityBadge = job.quality
+      ? `<span class="app-tag">${escapeHtml(job.quality === "best" ? "Original HD" : job.quality.toUpperCase())}</span>`
+      : "";
+
     jobBody.innerHTML = `
       <div class="app-job-meta">
-        <span class="app-tag">${escapeHtml(job.status)}</span>
+        <div>
+          <span class="app-tag">${escapeHtml(job.status)}</span>
+          ${qualityBadge}
+        </div>
         <span class="muted">Found: ${job.found || 0} · Downloaded: ${job.downloaded || 0} · Failed: ${job.failed || 0} · ${formatBytes(job.total_bytes || 0)}</span>
       </div>
       <div class="app-progress-track"><div class="app-progress-fill" style="width:${pct}%"></div></div>
@@ -283,27 +309,47 @@
     }
   });
 
+  async function startHostedDownload(inputs, qualityOverride = null, triggerBtn = null) {
+    showError("");
+    const activeBtn = triggerBtn || downloadBtn;
+    const origText = activeBtn ? activeBtn.textContent : "";
+    if (activeBtn) {
+      activeBtn.disabled = true;
+      activeBtn.textContent = qualityOverride === "mp3" ? "Converting..." : "Starting...";
+    }
+    try {
+      const created = await apiFetch("/api/public/jobs", {
+        method: "POST",
+        body: JSON.stringify({ inputs, options: collectOptions(qualityOverride) }),
+      });
+      startTracking(created.job_id, created.token);
+      jobCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      if (activeBtn) {
+        activeBtn.disabled = false;
+        activeBtn.textContent = origText;
+      }
+    }
+  }
+
   downloadBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
       showError("Paste a public Instagram username, profile URL, or post/reel URL.");
       return;
     }
-    showError("");
-    downloadBtn.disabled = true;
-    downloadBtn.textContent = "Starting...";
-    try {
-      const created = await apiFetch("/api/public/jobs", {
-        method: "POST",
-        body: JSON.stringify({ inputs, options: collectOptions() }),
-      });
-      startTracking(created.job_id, created.token);
-    } catch (err) {
-      showError(err.message);
-    } finally {
-      downloadBtn.disabled = false;
-      downloadBtn.textContent = "Download Videos";
-    }
+    await startHostedDownload(inputs, null, downloadBtn);
+  });
+
+  previewBody?.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-quick-url]");
+    if (!btn) return;
+    const url = btn.getAttribute("data-quick-url");
+    const quality = btn.getAttribute("data-quick-quality") || "best";
+    if (!url) return;
+    await startHostedDownload(url, quality, btn);
   });
 
   cancelBtn?.addEventListener("click", async () => {

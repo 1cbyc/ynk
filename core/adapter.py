@@ -24,7 +24,7 @@ from instaloader.exceptions import (
 )
 
 from ynk.config import get_session_file
-from ynk.core.models import MediaItem, ProfileInfo, Source
+from ynk.core.models import MediaItem, ProfileInfo, Source, VideoVariant
 
 # Built by github.com/1cbyc
 
@@ -69,6 +69,13 @@ class InstagramAdapter(Protocol):
     def login(self, username: str, password: str, session_file: Path | None = None) -> None: ...
 
     def complete_2fa(self, username: str, code: str, session_file: Path | None = None) -> None: ...
+
+    def import_cookies(
+        self,
+        cookies: dict[str, str],
+        username: str | None = None,
+        session_file: Path | None = None,
+    ) -> str: ...
 
     def logout(self, target: str | Path | None = None) -> None: ...
 
@@ -147,6 +154,52 @@ class InstaloaderAdapter:
         except Exception as exc:
             self._translate_exception(exc)
         self._save_session(clean, session_file)
+
+    def import_cookies(
+        self,
+        cookies: dict[str, str],
+        username: str | None = None,
+        session_file: Path | None = None,
+    ) -> str:
+        clean_cookies = {str(k): str(v) for k, v in cookies.items() if k and v is not None}
+        if not clean_cookies.get("sessionid") or not clean_cookies.get("csrftoken"):
+            raise AuthenticationError(
+                "Browser cookies are missing an active Instagram session "
+                "(`sessionid` / `csrftoken`)."
+            )
+        clean_hint = (username or "").strip().lstrip("@").lower()
+        hint = clean_hint or clean_cookies.get("ds_user_id") or "_browser_"
+        candidate = instaloader.Instaloader(
+            download_pictures=False,
+            download_videos=True,
+            download_video_thumbnails=False,
+            download_geotags=False,
+            download_comments=False,
+            save_metadata=False,
+            compress_json=False,
+            quiet=True,
+            max_connection_attempts=3,
+        )
+        try:
+            candidate.load_session(hint, clean_cookies)
+            verified = candidate.test_login()
+        except AdapterError:
+            raise
+        except Exception as exc:
+            self._translate_exception(exc)
+            verified = None
+
+        if not verified:
+            raise AuthenticationError(
+                "Instagram rejected the imported browser session (expired or logged out). "
+                "Open instagram.com in your browser, sign in, and try again."
+            )
+
+        resolved_user = str(verified).strip().lstrip("@").lower()
+        candidate.context.username = resolved_user
+        self._loader = candidate
+        self._save_session(resolved_user, session_file)
+        return resolved_user
 
     def logout(self, target: str | Path | None = None) -> None:
         session_file: Path | None = None
@@ -356,6 +409,34 @@ class InstaloaderAdapter:
             self._translate_exception(exc)
             return 0
 
+    def _extract_variants_and_dims(
+        self, raw_node: Any
+    ) -> tuple[int | None, int | None, list[VideoVariant]]:
+        if not isinstance(raw_node, dict):
+            return None, None, []
+        dims = raw_node.get("dimensions")
+        width = int(dims["width"]) if isinstance(dims, dict) and dims.get("width") else None
+        height = int(dims["height"]) if isinstance(dims, dict) and dims.get("height") else None
+        variants: list[VideoVariant] = []
+        raw_versions = raw_node.get("video_versions")
+        if isinstance(raw_versions, list):
+            seen_urls: set[str] = set()
+            for entry in raw_versions:
+                if not isinstance(entry, dict) or not entry.get("url"):
+                    continue
+                url = str(entry["url"])
+                if url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                vw = int(entry["width"]) if entry.get("width") else None
+                vh = int(entry["height"]) if entry.get("height") else None
+                variants.append(VideoVariant(url=url, width=vw, height=vh))
+                if width is None and vw is not None:
+                    width = vw
+                if height is None and vh is not None:
+                    height = vh
+        return width, height, variants
+
     def _extract_post_videos(
         self,
         post: Any,
@@ -373,6 +454,9 @@ class InstaloaderAdapter:
         if post.typename == "GraphSidecar":
             for idx, node in enumerate(post.get_sidecar_nodes(), start=1):
                 if node.is_video and node.video_url:
+                    width, height, variants = self._extract_variants_and_dims(
+                        getattr(node, "_node", None)
+                    )
                     yield MediaItem(
                         shortcode=shortcode,
                         slide=idx,
@@ -387,9 +471,15 @@ class InstaloaderAdapter:
                         views=views,
                         post_url=post_url,
                         is_carousel=True,
+                        width=width,
+                        height=height,
+                        variants=variants,
                     )
         elif post.is_video and post.video_url:
             duration = float(post.video_duration) if post.video_duration is not None else None
+            width, height, variants = self._extract_variants_and_dims(
+                getattr(post, "_node", None)
+            )
             yield MediaItem(
                 shortcode=shortcode,
                 slide=0,
@@ -404,6 +494,9 @@ class InstaloaderAdapter:
                 views=views,
                 post_url=post_url,
                 is_carousel=False,
+                width=width,
+                height=height,
+                variants=variants,
             )
 
     def _iter_resilient(self, iterator: Iterator[Any]) -> Iterator[Any]:

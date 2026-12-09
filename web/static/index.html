@@ -109,6 +109,32 @@
           </div>
         </fieldset>
 
+        <fieldset class="sources-fieldset">
+          <legend class="label">Quality &amp; Format</legend>
+          <div class="sources-row" role="radiogroup" aria-label="Output quality or format">
+            <label class="chip-check">
+              <input type="radio" name="opt-quality" value="best" checked />
+              <span>Original HD</span>
+            </label>
+            <label class="chip-check">
+              <input type="radio" name="opt-quality" value="720p" />
+              <span>720p HD</span>
+            </label>
+            <label class="chip-check">
+              <input type="radio" name="opt-quality" value="480p" />
+              <span>480p</span>
+            </label>
+            <label class="chip-check">
+              <input type="radio" name="opt-quality" value="360p" />
+              <span>360p</span>
+            </label>
+            <label class="chip-check">
+              <input type="radio" name="opt-quality" value="mp3" />
+              <span>Convert to MP3</span>
+            </label>
+          </div>
+        </fieldset>
+
         <details class="filters" id="filters-details">
           <summary class="filters-summary">
             <span>Filters &amp; order</span>
@@ -201,19 +227,44 @@
             <div class="settings-block">
               <h2>Instagram session</h2>
               <div id="login-status-card" class="status-box">Not logged in (anonymous mode).</div>
-              <form id="login-form" class="stack-sm">
-                <label class="input-group">
-                  <span>Username</span>
-                  <input type="text" id="login-user" autocomplete="username" placeholder="your_username" required />
-                </label>
-                <label class="input-group">
-                  <span>Password</span>
-                  <input type="password" id="login-pass" autocomplete="current-password" required />
-                </label>
-                <div class="actions">
-                  <button id="btn-login-submit" type="submit" class="btn btn-primary">Log in</button>
+              <div id="browser-login-panel" class="browser-login-card stack-sm">
+                <div class="browser-login-head">
+                  <strong>Import from your browser</strong>
+                  <span class="pill pill-accent">Recommended</span>
                 </div>
-              </form>
+                <p class="browser-login-copy">
+                  Reuses the Instagram account already signed in on this computer. Saves only your local session file (<code>0600</code>) and avoids password challenges.
+                </p>
+                <div class="browser-login-row">
+                  <select id="browser-select" aria-label="Browser to import Instagram session from">
+                    <option value="auto">Auto-detect browser</option>
+                  </select>
+                  <button id="btn-browser-login" type="button" class="btn btn-primary">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+                      <circle cx="12" cy="12" r="4.2" />
+                      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span>Import session</span>
+                  </button>
+                </div>
+              </div>
+              <details id="password-login-details" class="password-fallback">
+                <summary>Or sign in with username &amp; password</summary>
+                <form id="login-form" class="stack-sm">
+                  <label class="input-group">
+                    <span>Username</span>
+                    <input type="text" id="login-user" autocomplete="username" placeholder="your_username" required />
+                  </label>
+                  <label class="input-group">
+                    <span>Password</span>
+                    <input type="password" id="login-pass" autocomplete="current-password" required />
+                  </label>
+                  <div class="actions">
+                    <button id="btn-login-submit" type="submit" class="btn btn-secondary">Log in</button>
+                  </div>
+                </form>
+              </details>
               <form id="twofa-form" class="stack-sm hidden">
                 <label class="input-group">
                   <span>2FA verification code</span>

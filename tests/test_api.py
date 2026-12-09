@@ -142,6 +142,60 @@ def test_login_2fa_and_logout(tmp_path: Path) -> None:
         archive.close()
 
 
+def test_browser_session_endpoints(tmp_path: Path) -> None:
+    client, token, archive = _make_client(tmp_path)
+    headers = {"X-YNK-Token": token}
+    try:
+        r_browsers = client.get("/api/session/browsers")
+        assert r_browsers.status_code == 200
+        browsers = r_browsers.json()["browsers"]
+        assert isinstance(browsers, list)
+        assert any(b["id"] == "firefox" for b in browsers)
+
+        r_no_tok = client.post("/api/login/browser", json={"browser": "chrome"})
+        assert r_no_tok.status_code == 403
+
+        fake_cookies = {
+            "sessionid": "super-secret-session-cookie",
+            "csrftoken": "csrf-val",
+            "ds_user_id": "777",
+        }
+        with patch(
+            "ynk.web.server.extract_instagram_cookies",
+            return_value=("chrome", fake_cookies),
+        ):
+            r_ok = client.post(
+                "/api/login/browser",
+                json={"browser": "chrome", "username": "BrowserAlice"},
+                headers=headers,
+            )
+
+        assert r_ok.status_code == 200
+        assert r_ok.json() == {"ok": True, "username": "browseralice", "browser": "chrome"}
+        assert "super-secret-session-cookie" not in r_ok.text
+        assert client.get("/api/session").json() == {
+            "logged_in": True,
+            "username": "browseralice",
+        }
+
+        from ynk.core.browser_session import BrowserSessionError
+
+        with patch(
+            "ynk.web.server.extract_instagram_cookies",
+            side_effect=BrowserSessionError("No active Instagram session found in Firefox."),
+        ):
+            r_err = client.post(
+                "/api/login/browser",
+                json={"browser": "firefox"},
+                headers=headers,
+            )
+        assert r_err.status_code == 400
+        assert "No active Instagram session" in r_err.json()["detail"]
+    finally:
+        client.app.state.job_manager.shutdown()  # type: ignore[attr-defined]
+        archive.close()
+
+
 def test_settings_and_open_folder_validation(tmp_path: Path) -> None:
     client, token, archive = _make_client(tmp_path)
     headers = {"X-YNK-Token": token}

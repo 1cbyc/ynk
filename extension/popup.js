@@ -152,7 +152,8 @@ function renderJobs() {
       actions.push(`<button type="button" class="btn btn-sm" data-job-action="resume" data-id="${escapeHtml(job.id)}" data-backend="local">Resume</button>`);
       actions.push(`<button type="button" class="btn btn-sm" data-job-action="cancel" data-id="${escapeHtml(job.id)}" data-backend="local">Cancel</button>`);
     } else if (job.backend === "cloud" && Array.isArray(job.files) && job.files.length > 0) {
-      const label = job.files.length > 1 ? `Save ZIP (${job.files.length})` : "Save MP4";
+      const isMp3 = job.files.length === 1 && String(job.files[0].name || "").endsWith(".mp3");
+      const label = job.files.length > 1 ? `Save ZIP (${job.files.length})` : isMp3 ? "Save MP3" : "Save MP4";
       actions.push(`<button type="button" class="btn btn-sm" data-cloud-save="${escapeHtml(job.id)}">${label}</button>`);
     } else if (job.backend === "local" && uiState.status?.local?.ok) {
       actions.push(`<button type="button" class="btn btn-sm" data-open-local-folder="1">Open folder</button>`);
@@ -195,6 +196,7 @@ function renderSettingsForm() {
   document.getElementById("mode-hint").textContent = MODE_HINTS[uiState.selectedMode] || "";
   document.getElementById("set-local-url").value = s.localUrl || "http://127.0.0.1:8765";
   document.getElementById("set-default-limit").value = s.defaultLimit ?? 5;
+  document.getElementById("set-default-quality").value = s.defaultQuality || "best";
   document.getElementById("set-inline-buttons").checked = s.inlineButtons !== false;
   document.getElementById("set-auto-save").checked = s.autoSaveCloud !== false;
 
@@ -202,6 +204,7 @@ function renderSettingsForm() {
   document.getElementById("opt-reels").checked = s.reels !== false;
   document.getElementById("opt-tagged").checked = Boolean(s.tagged);
   document.getElementById("opt-limit").value = s.defaultLimit ?? 5;
+  document.getElementById("opt-quality").value = s.defaultQuality || "best";
 }
 
 async function detectActiveTab() {
@@ -238,6 +241,7 @@ function readComposerOptions() {
     reels: document.getElementById("opt-reels").checked,
     tagged: document.getElementById("opt-tagged").checked,
     limit: Number(document.getElementById("opt-limit").value) || 5,
+    quality: document.getElementById("opt-quality").value || "best",
   };
 }
 
@@ -401,6 +405,7 @@ document.getElementById("btn-save-settings").addEventListener("click", async () 
         mode: uiState.selectedMode,
         localUrl: document.getElementById("set-local-url").value.trim(),
         defaultLimit: Number(document.getElementById("set-default-limit").value) || 5,
+        defaultQuality: document.getElementById("set-default-quality").value || "best",
         inlineButtons: document.getElementById("set-inline-buttons").checked,
         autoSaveCloud: document.getElementById("set-auto-save").checked,
       },

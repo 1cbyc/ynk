@@ -16,6 +16,20 @@ class Source(str, Enum):
     TAGGED = "tagged"
 
 
+class VideoQuality(str, Enum):
+    BEST = "best"
+    P720 = "720p"
+    P480 = "480p"
+    P360 = "360p"
+    MP3 = "mp3"
+
+
+class VideoVariant(BaseModel):
+    url: str
+    width: int | None = None
+    height: int | None = None
+
+
 class JobStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
@@ -62,6 +76,9 @@ class MediaItem(BaseModel):
     highlight_title: str | None = None
     post_url: str = ""
     is_carousel: bool = False
+    width: int | None = None
+    height: int | None = None
+    variants: list[VideoVariant] = Field(default_factory=list)
 
 
 class DownloadOptions(BaseModel):
@@ -76,6 +93,7 @@ class DownloadOptions(BaseModel):
     min_duration: float | None = Field(default=None, ge=0.0)
     max_duration: float | None = Field(default=None, ge=0.0)
     oldest_first: bool = False
+    quality: VideoQuality = VideoQuality.BEST
     output_dir: Path | None = None
     template: str | None = None
     metadata: bool = False

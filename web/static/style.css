@@ -103,6 +103,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -362,6 +363,7 @@ kbd {
 }
 
 textarea,
+select,
 input[type="text"],
 input[type="password"],
 input[type="number"],
@@ -385,6 +387,7 @@ textarea {
 }
 
 textarea:focus,
+select:focus,
 input[type="text"]:focus,
 input[type="password"]:focus,
 input[type="number"]:focus,
@@ -1044,6 +1047,72 @@ input[type="date"]:focus {
   font-size: 0.85rem;
 }
 
+.browser-login-card {
+  padding: 12px;
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.browser-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.browser-login-copy {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.browser-login-copy code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.browser-login-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.browser-login-row select {
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.browser-login-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.password-fallback {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  padding: 8px 12px;
+  background: var(--surface);
+}
+
+.password-fallback summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+  user-select: none;
+}
+
+.password-fallback[open] summary {
+  margin-bottom: 10px;
+  color: var(--text);
+}
+
 .token-row {
   display: flex;
   flex-wrap: wrap;
@@ -1236,12 +1305,21 @@ input[type="date"]:focus {
   }
 
   textarea,
+  select,
   input[type="text"],
   input[type="password"],
   input[type="number"],
   input[type="date"],
   .mono-input {
     font-size: 16px;
+  }
+
+  .browser-login-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .browser-login-row .btn {
+    justify-content: center;
   }
 
   .chip-check {

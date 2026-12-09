@@ -103,18 +103,19 @@ function showToast(message, { error = false } = {}) {
 
 function setBusy(button, busy, busyLabel) {
   if (!button) return;
+  const labelTarget = button.querySelector("span") || button;
   if (busy) {
     if (!button.dataset.idleLabel) {
-      button.dataset.idleLabel = button.textContent.trim();
+      button.dataset.idleLabel = labelTarget.textContent.trim();
     }
     button.disabled = true;
     button.classList.add("is-loading");
-    if (busyLabel) button.textContent = busyLabel;
+    if (busyLabel) labelTarget.textContent = busyLabel;
   } else {
     button.disabled = false;
     button.classList.remove("is-loading");
     if (button.dataset.idleLabel) {
-      button.textContent = button.dataset.idleLabel;
+      labelTarget.textContent = button.dataset.idleLabel;
     }
   }
 }
@@ -184,6 +185,7 @@ async function api(path, options = {}) {
 }
 
 function getOptions() {
+  const checkedQuality = document.querySelector('input[name="opt-quality"]:checked');
   const opts = {
     posts: document.getElementById("src-posts").checked,
     reels: document.getElementById("src-reels").checked,
@@ -191,6 +193,7 @@ function getOptions() {
     stories: document.getElementById("src-stories").checked,
     highlights: document.getElementById("src-highlights").checked,
     oldest_first: document.getElementById("flt-oldest").checked,
+    quality: checkedQuality ? checkedQuality.value : "best",
   };
   const since = document.getElementById("flt-since").value;
   const until = document.getElementById("flt-until").value;
@@ -238,6 +241,30 @@ function showInputError(msg) {
   }
 }
 
+async function refreshBrowsers() {
+  const select = document.getElementById("browser-select");
+  if (!select) return;
+  try {
+    const data = await api("/api/session/browsers");
+    const browsers = Array.isArray(data.browsers) ? data.browsers : [];
+    const current = select.value || "auto";
+    select.innerHTML = '<option value="auto">Auto-detect browser</option>';
+    const detected = browsers.filter((b) => b.detected);
+    const others = browsers.filter((b) => !b.detected);
+    for (const browser of [...detected, ...others]) {
+      const opt = document.createElement("option");
+      opt.value = browser.id;
+      opt.textContent = browser.detected ? `${browser.label} (detected)` : browser.label;
+      select.appendChild(opt);
+    }
+    if ([...select.options].some((o) => o.value === current)) {
+      select.value = current;
+    }
+  } catch {
+    return;
+  }
+}
+
 async function refreshSession() {
   const data = await api("/api/session");
   state.loggedIn = Boolean(data.logged_in);
@@ -245,6 +272,8 @@ async function refreshSession() {
 
   const pill = document.getElementById("session-pill");
   const statusCard = document.getElementById("login-status-card");
+  const browserPanel = document.getElementById("browser-login-panel");
+  const passwordDetails = document.getElementById("password-login-details");
   const loginForm = document.getElementById("login-form");
   const twofaForm = document.getElementById("twofa-form");
   const logoutBtn = document.getElementById("btn-logout");
@@ -257,6 +286,8 @@ async function refreshSession() {
     pill.textContent = `@${state.username}`;
     pill.className = "pill pill-ok pill-interactive";
     statusCard.textContent = `Logged in as @${state.username}. Stories and Highlights are unlocked.`;
+    if (browserPanel) browserPanel.classList.add("hidden");
+    if (passwordDetails) passwordDetails.classList.add("hidden");
     loginForm.classList.add("hidden");
     twofaForm.classList.add("hidden");
     logoutBtn.classList.remove("hidden");
@@ -269,7 +300,9 @@ async function refreshSession() {
   } else {
     pill.textContent = "Anonymous";
     pill.className = "pill pill-muted pill-interactive";
-    statusCard.textContent = "Not logged in (anonymous mode). Log in to unlock Stories, Highlights, and higher rate limits.";
+    statusCard.textContent = "Not logged in (anonymous mode). Import your browser session to unlock Stories, Highlights, and higher rate limits.";
+    if (browserPanel) browserPanel.classList.remove("hidden");
+    if (passwordDetails) passwordDetails.classList.remove("hidden");
     loginForm.classList.remove("hidden");
     twofaForm.classList.add("hidden");
     logoutBtn.classList.add("hidden");
@@ -701,7 +734,12 @@ document.getElementById("btn-theme").addEventListener("click", toggleTheme);
 document.getElementById("session-pill").addEventListener("click", () => {
   switchTab("settings");
   if (!state.loggedIn) {
-    document.getElementById("login-user").focus();
+    const btn = document.getElementById("btn-browser-login");
+    if (btn) {
+      btn.focus();
+    } else {
+      document.getElementById("login-user").focus();
+    }
   }
 });
 
@@ -900,6 +938,29 @@ document.getElementById("btn-save-settings").addEventListener("click", async () 
   }
 });
 
+document.getElementById("btn-browser-login")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-browser-login");
+  const select = document.getElementById("browser-select");
+  const msg = document.getElementById("login-msg");
+  const browser = select ? select.value : "auto";
+  setFeedback(msg, "");
+  setBusy(btn, true, "Importing...");
+  try {
+    const data = await api("/api/login/browser", {
+      method: "POST",
+      body: JSON.stringify({ browser }),
+    });
+    const via = data.browser ? ` from ${data.browser}` : "";
+    setFeedback(msg, `Connected as @${data.username}${via}.`, "ok");
+    await refreshSession();
+    showToast(`Imported session for @${data.username}`);
+  } catch (err) {
+    setFeedback(msg, err.message, "error");
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = document.getElementById("btn-login-submit");
@@ -915,6 +976,10 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       body: JSON.stringify({ username, password }),
     });
     if (data.needs_2fa) {
+      const browserPanel = document.getElementById("browser-login-panel");
+      const passwordDetails = document.getElementById("password-login-details");
+      if (browserPanel) browserPanel.classList.add("hidden");
+      if (passwordDetails) passwordDetails.classList.add("hidden");
       document.getElementById("login-form").classList.add("hidden");
       document.getElementById("twofa-form").classList.remove("hidden");
       setFeedback(msg, "Enter your 2FA verification code.");
@@ -956,6 +1021,13 @@ document.getElementById("twofa-form").addEventListener("submit", async (e) => {
 
 document.getElementById("btn-twofa-cancel").addEventListener("click", () => {
   document.getElementById("twofa-form").classList.add("hidden");
+  const browserPanel = document.getElementById("browser-login-panel");
+  const passwordDetails = document.getElementById("password-login-details");
+  if (browserPanel) browserPanel.classList.remove("hidden");
+  if (passwordDetails) {
+    passwordDetails.classList.remove("hidden");
+    passwordDetails.open = true;
+  }
   document.getElementById("login-form").classList.remove("hidden");
   setFeedback(document.getElementById("login-msg"), "");
 });
@@ -981,7 +1053,13 @@ document.getElementById("btn-logout").addEventListener("click", async () => {
   updateFilterBadge();
   updateClearInputButton();
   try {
-    await Promise.all([refreshSession(), refreshSettings(), refreshJobs(), refreshHistory()]);
+    await Promise.all([
+      refreshSession(),
+      refreshBrowsers(),
+      refreshSettings(),
+      refreshJobs(),
+      refreshHistory(),
+    ]);
   } catch (err) {
     showToast(err.message || "Failed to load initial state", { error: true });
   }

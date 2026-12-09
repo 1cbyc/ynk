@@ -124,6 +124,7 @@ def sanitize_public_options(options: DownloadOptions) -> DownloadOptions:
         min_duration=options.min_duration,
         max_duration=options.max_duration,
         oldest_first=options.oldest_first,
+        quality=options.quality,
         output_dir=None,
         template=None,
         metadata=False,
@@ -238,22 +239,28 @@ class HostedJobStore:
         if not downloads_dir.exists():
             return []
         files: list[dict[str, Any]] = []
-        for path in sorted(downloads_dir.rglob("*.mp4")):
-            if path.is_file():
+        for path in sorted(downloads_dir.rglob("*")):
+            if path.is_file() and path.suffix.lower() in {".mp4", ".mp3"}:
                 files.append(
                     {
                         "name": path.name,
                         "size_bytes": path.stat().st_size,
+                        "format": path.suffix.lower().lstrip("."),
                     }
                 )
         return files
 
     def resolve_file(self, job: EphemeralJob, filename: str) -> Path:
-        if "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".mp4"):
+        if (
+            "/" in filename
+            or "\\" in filename
+            or ".." in filename
+            or not filename.lower().endswith((".mp4", ".mp3"))
+        ):
             raise HTTPException(status_code=400, detail="Invalid filename.")
         downloads_dir = (job.work_dir / "downloads").resolve()
-        for candidate in downloads_dir.rglob("*.mp4"):
-            if candidate.name == filename:
+        for candidate in downloads_dir.rglob("*"):
+            if candidate.suffix.lower() in {".mp4", ".mp3"} and candidate.name == filename:
                 resolved = candidate.resolve()
                 try:
                     resolved.relative_to(downloads_dir)
@@ -265,18 +272,22 @@ class HostedJobStore:
 
     def build_bundle_zip(self, job: EphemeralJob) -> Path:
         downloads_dir = job.work_dir / "downloads"
-        videos = sorted(p for p in downloads_dir.rglob("*.mp4") if p.is_file())
-        if not videos:
-            raise HTTPException(status_code=404, detail="No downloaded videos available.")
+        media_files = sorted(
+            p
+            for p in downloads_dir.rglob("*")
+            if p.is_file() and p.suffix.lower() in {".mp4", ".mp3"}
+        )
+        if not media_files:
+            raise HTTPException(status_code=404, detail="No downloaded files available.")
         zip_path = job.work_dir / f"ynk-{job.id}.zip"
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
             seen_names: set[str] = set()
-            for video in videos:
-                arcname = video.name
+            for media_file in media_files:
+                arcname = media_file.name
                 if arcname in seen_names:
-                    arcname = f"{video.parent.name}_{video.name}"
+                    arcname = f"{media_file.parent.name}_{media_file.name}"
                 seen_names.add(arcname)
-                zf.write(video, arcname=arcname)
+                zf.write(media_file, arcname=arcname)
         return zip_path
 
     def serialize(self, job: EphemeralJob) -> dict[str, Any]:
@@ -284,6 +295,7 @@ class HostedJobStore:
         return {
             "id": job.id,
             "input": job.raw_input,
+            "quality": job.options.quality.value,
             "status": job.status.value,
             "found": job.found,
             "downloaded": job.downloaded,
@@ -516,6 +528,8 @@ def register_hosted_routes(
                             "source": item.source.value,
                             "taken_at": item.taken_at.isoformat(),
                             "duration": item.duration,
+                            "width": item.width,
+                            "height": item.height,
                             "caption": item.caption[:140],
                             "post_url": item.post_url,
                         }
@@ -638,9 +652,10 @@ def register_hosted_routes(
         tok = _extract_token(request, token)
         job = store.get_authorized(job_id, tok)
         file_path = store.resolve_file(job, filename)
+        media_type = "audio/mpeg" if file_path.suffix.lower() == ".mp3" else "video/mp4"
         return FileResponse(
             path=file_path,
-            media_type="video/mp4",
+            media_type=media_type,
             filename=file_path.name,
         )
 

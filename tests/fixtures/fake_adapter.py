@@ -71,6 +71,23 @@ class FakeAdapter:
         self.logged_in = True
         self.username = username
 
+    def import_cookies(
+        self,
+        cookies: dict[str, str],
+        username: str | None = None,
+        session_file: Path | None = None,
+    ) -> str:
+        if not cookies.get("sessionid") or not cookies.get("csrftoken"):
+            raise LoginRequiredError("Missing required Instagram session cookies")
+        raw_user = username or cookies.get("ds_user_id") or "browseruser"
+        resolved = raw_user.strip().lstrip("@").lower()
+        if session_file is not None:
+            session_file.parent.mkdir(parents=True, exist_ok=True)
+            session_file.write_text("fake-browser-session", encoding="utf-8")
+        self.logged_in = True
+        self.username = resolved
+        return resolved
+
     def logout(self, session_file: Path | None = None) -> None:
         self.logged_in = False
         self.username = None

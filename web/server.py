@@ -40,11 +40,17 @@ from ynk.core.adapter import (
     TwoFactorRequiredError,
 )
 from ynk.core.archive import Archive
+from ynk.core.browser_session import (
+    BrowserSessionError,
+    detect_browsers,
+    extract_instagram_cookies,
+)
 from ynk.core.downloader import DownloadEngine
 from ynk.core.events import EventBus, ProgressEvent
-from ynk.core.models import DownloadOptions
+from ynk.core.models import DownloadOptions, VideoQuality
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
+from ynk.core.transcoder import ffmpeg_available
 from ynk.web.hosted import HostedJobStore, IpRateLimiter, register_hosted_routes
 from ynk.web.jobs import JobManager
 
@@ -80,6 +86,11 @@ class CreateJobRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class BrowserLoginRequest(BaseModel):
+    browser: str = "auto"
+    username: str | None = None
 
 
 class TwoFactorRequest(BaseModel):
@@ -333,6 +344,8 @@ def create_app(
             "status": "ok",
             "version": __version__,
             "mode": "hosted" if is_hosted else "local",
+            "ffmpeg": ffmpeg_available(),
+            "qualities": [q.value for q in VideoQuality],
         }
 
     if is_hosted and hosted_store is not None:
@@ -454,6 +467,35 @@ def create_app(
             "logged_in": username is not None,
             "username": username,
         }
+
+    @app.get("/api/session/browsers")
+    async def api_session_browsers() -> dict[str, Any]:
+        browsers = await asyncio.to_thread(detect_browsers)
+        return {"browsers": browsers}
+
+    @app.post("/api/login/browser")
+    async def api_login_browser(body: BrowserLoginRequest) -> dict[str, Any]:
+        clean_hint = body.username.strip().lstrip("@").lower() if body.username else None
+        try:
+            source, extracted = await asyncio.to_thread(
+                extract_instagram_cookies,
+                body.browser,
+            )
+            resolved_user = await asyncio.to_thread(
+                app.state.adapter.import_cookies,
+                extracted,
+                clean_hint,
+            )
+        except BrowserSessionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdapterError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+        app.state.pending_2fa_user = None
+        cur: Settings = app.state.settings
+        cur.active_session_user = resolved_user
+        save_settings(cur)
+        return {"ok": True, "username": resolved_user, "browser": source}
 
     @app.post("/api/login")
     async def api_login(body: LoginRequest) -> dict[str, Any]:

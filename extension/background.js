@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS = {
   inlineButtons: true,
   autoSaveCloud: true,
   defaultLimit: 5,
+  defaultQuality: "best",
   posts: true,
   reels: true,
   tagged: false,
@@ -55,6 +56,9 @@ async function saveSettings(patch) {
   next.defaultLimit = Math.max(1, Math.min(50, Number(next.defaultLimit) || 5));
   if (!["auto", "local", "cloud"].includes(next.mode)) {
     next.mode = "auto";
+  }
+  if (!["best", "720p", "480p", "360p", "mp3"].includes(next.defaultQuality)) {
+    next.defaultQuality = "best";
   }
   await chrome.storage.local.set({ [SETTINGS_KEY]: next });
   cachedCsrfToken = "";
@@ -211,6 +215,9 @@ async function resolveBackend(settings) {
 }
 
 function buildOptions(settings, override = {}, isCloud = false) {
+  const validQualities = new Set(["best", "720p", "480p", "360p", "mp3"]);
+  const rawQuality = override.quality || settings.defaultQuality || "best";
+  const quality = validQualities.has(rawQuality) ? rawQuality : "best";
   const opts = {
     posts: override.posts !== undefined ? Boolean(override.posts) : Boolean(settings.posts),
     reels: override.reels !== undefined ? Boolean(override.reels) : Boolean(settings.reels),
@@ -218,6 +225,7 @@ function buildOptions(settings, override = {}, isCloud = false) {
     stories: isCloud ? false : Boolean(override.stories),
     highlights: isCloud ? false : Boolean(override.highlights),
     oldest_first: Boolean(override.oldest_first),
+    quality,
   };
   const limit = override.limit !== undefined ? Number(override.limit) : Number(settings.defaultLimit);
   if (Number.isFinite(limit) && limit >= 1) {

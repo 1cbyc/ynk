@@ -31,8 +31,10 @@ from ynk.core.models import (
     Source,
     Target,
     TargetPreview,
+    VideoQuality,
 )
 from ynk.core.ratelimit import RateLimiter
+from ynk.core.transcoder import select_stream_url, transcode_media
 
 logger = logging.getLogger("ynk.downloader")
 
@@ -93,7 +95,11 @@ def sanitize_filename(name: str, max_len: int = 120) -> str:
     return cleaned[:max_len]
 
 
-def render_filename(item: MediaItem, template: str) -> str:
+def render_filename(
+    item: MediaItem,
+    template: str,
+    quality: VideoQuality = VideoQuality.BEST,
+) -> str:
     slide_str = f"_slide{item.slide}" if item.is_carousel and item.slide > 0 else ""
     caption_short = sanitize_filename(item.caption[:40], max_len=40) if item.caption else ""
     date_str = item.taken_at.strftime("%Y-%m-%d_%H%M%S")
@@ -106,20 +112,29 @@ def render_filename(item: MediaItem, template: str) -> str:
         slide=slide_str,
         caption_short=caption_short,
     )
-    rendered = sanitize_filename(rendered, max_len=180)
-    if not rendered.lower().endswith(".mp4"):
-        rendered = f"{rendered}.mp4"
-    return rendered
+    rendered = sanitize_filename(rendered, max_len=170)
+    if rendered.lower().endswith((".mp4", ".mp3")):
+        rendered = rendered[:-4]
+    if quality == VideoQuality.MP3:
+        return f"{rendered}.mp3"
+    if quality != VideoQuality.BEST:
+        return f"{rendered}_{quality.value}.mp4"
+    return f"{rendered}.mp4"
 
 
-def build_output_path(item: MediaItem, base_dir: Path, template: str) -> Path:
+def build_output_path(
+    item: MediaItem,
+    base_dir: Path,
+    template: str,
+    quality: VideoQuality = VideoQuality.BEST,
+) -> Path:
     user_dir = base_dir / sanitize_filename(item.username, max_len=60)
     if item.source == Source.HIGHLIGHTS:
         title = sanitize_filename(item.highlight_title or "highlight", max_len=60)
         source_dir = user_dir / "highlights" / title
     else:
         source_dir = user_dir / item.source.value
-    return source_dir / render_filename(item, template)
+    return source_dir / render_filename(item, template, quality)
 
 
 def selected_sources(options: DownloadOptions) -> set[Source]:
@@ -263,8 +278,13 @@ class DownloadEngine:
                     summary.found += 1
                     self._emit(EventType.ITEM_DISCOVERED, job_id, target=target.value, count=1)
 
-                    dest = build_output_path(item, base_dir, template)
-                    if self.archive.has_downloaded(item.shortcode, item.slide) or dest.exists():
+                    dest = build_output_path(item, base_dir, template, options.quality)
+                    already_present = (
+                        self.archive.has_downloaded(item.shortcode, item.slide) or dest.exists()
+                        if options.quality == VideoQuality.BEST
+                        else dest.exists()
+                    )
+                    if already_present:
                         summary.skipped += 1
                         self._emit(
                             EventType.ITEM_SKIPPED,
@@ -279,6 +299,7 @@ class DownloadEngine:
                         num_bytes = self._download_with_retries(
                             item,
                             dest,
+                            quality=options.quality,
                             job_id=job_id,
                             ctrl=ctrl,
                             cancel_event=cancel_event,
@@ -404,12 +425,18 @@ class DownloadEngine:
         item: MediaItem,
         dest: Path,
         *,
+        quality: VideoQuality = VideoQuality.BEST,
         job_id: str | None,
         ctrl: JobControl,
         cancel_event: threading.Event | None,
     ) -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        part_path = dest.with_suffix(dest.suffix + ".part")
+        stream_url, needs_transcode = select_stream_url(item, quality)
+        part_path = (
+            dest.with_suffix(".source.part")
+            if needs_transcode
+            else dest.with_suffix(dest.suffix + ".part")
+        )
         last_error: Exception | None = None
 
         for attempt in range(MAX_RETRIES):
@@ -430,7 +457,7 @@ class DownloadEngine:
 
             try:
                 written = self.adapter.download_stream(
-                    item.video_url,
+                    stream_url,
                     part_path,
                     on_progress=_on_progress,
                     cancel_event=cancel_event or ctrl.cancel_event,
@@ -439,6 +466,11 @@ class DownloadEngine:
                     if part_path.exists():
                         part_path.unlink()
                     return 0
+                if needs_transcode:
+                    final_bytes = transcode_media(part_path, dest, quality)
+                    if part_path.exists():
+                        part_path.unlink()
+                    return final_bytes
                 part_path.replace(dest)
                 return written
             except (RateLimitError, LoginRequiredError):

@@ -1607,6 +1607,72 @@ h2 code {
   color: var(--muted);
 }
 
+.app-quality-block {
+  margin: 4px 0 14px;
+}
+
+.quality-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.quality-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  transition-property: background-color, border-color, color;
+  transition-duration: 140ms;
+}
+
+.quality-pill input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.quality-pill:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.quality-pill:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.quality-pill:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+
+.app-item-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.app-quality-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+}
+
 .app-head .lead {
   max-width: 60ch;
 }
@@ -1672,6 +1738,17 @@ h2 code {
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface-2);
+  }
+
+  .quality-pill {
+    min-height: 38px;
+    padding: 6px 12px;
+  }
+
+  .app-quality-actions .btn {
+    min-height: 38px;
+    flex: 1 1 auto;
+    justify-content: center;
   }
 
   .app-actions {

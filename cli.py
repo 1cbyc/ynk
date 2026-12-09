@@ -43,9 +43,14 @@ from ynk.core.adapter import (
     TwoFactorRequiredError,
 )
 from ynk.core.archive import Archive
+from ynk.core.browser_session import (
+    SUPPORTED_BROWSERS,
+    BrowserSessionError,
+    extract_instagram_cookies,
+)
 from ynk.core.downloader import DownloadEngine, RunSummary
 from ynk.core.events import EventBus, EventType, ProgressEvent
-from ynk.core.models import DownloadOptions, JobRecord, JobStatus, Target
+from ynk.core.models import DownloadOptions, JobRecord, JobStatus, Target, VideoQuality
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
 
@@ -272,6 +277,14 @@ def get(
     oldest_first: Annotated[
         bool, typer.Option("--oldest-first/--newest-first", help="Order of downloads")
     ] = False,
+    quality: Annotated[
+        VideoQuality,
+        typer.Option(
+            "--quality",
+            "-q",
+            help="Output quality or format: best, 720p, 480p, 360p, or mp3",
+        ),
+    ] = VideoQuality.BEST,
     out: Annotated[Path | None, typer.Option("--out", help="Output directory")] = None,
     template: Annotated[str | None, typer.Option("--template", help="Filename template")] = None,
     metadata: Annotated[
@@ -304,6 +317,7 @@ def get(
         min_duration=min_duration,
         max_duration=max_duration,
         oldest_first=oldest_first,
+        quality=quality,
         output_dir=out,
         template=template,
         metadata=metadata,
@@ -316,31 +330,89 @@ def get(
 
 @app.command()
 def login(
-    username: Annotated[str, typer.Argument(help="Your Instagram username")],
+    username: Annotated[
+        str | None,
+        typer.Argument(
+            help="Your Instagram username (omit when using --from-browser or --cookies)"
+        ),
+    ] = None,
+    from_browser: Annotated[
+        str | None,
+        typer.Option(
+            "--from-browser",
+            "-b",
+            help=f"Import your local browser Instagram session ({', '.join(SUPPORTED_BROWSERS)})",
+        ),
+    ] = None,
+    cookies: Annotated[
+        Path | None,
+        typer.Option(
+            "--cookies",
+            help="Import Instagram cookies from a local cookies.txt or Firefox cookies.sqlite file",
+        ),
+    ] = None,
 ) -> None:
-    """Log in to Instagram and store only the session file (0600)."""
-    clean_user = username.strip().lstrip("@").lower()
-    password = typer.prompt(f"Password for @{clean_user}", hide_input=True)
+    """Log in to Instagram via local browser session import or password (0600)."""
     settings = load_settings()
     adapter = InstaloaderAdapter()
-    session_file = get_session_file(clean_user)
+    clean_hint = username.strip().lstrip("@").lower() if username else None
+
+    if from_browser is not None or cookies is not None:
+        try:
+            source, extracted = extract_instagram_cookies(
+                from_browser or "auto",
+                cookie_file=cookies,
+            )
+            resolved_user = adapter.import_cookies(extracted, username=clean_hint)
+        except (
+            BrowserSessionError,
+            LoginRequiredError,
+            RateLimitError,
+            PrivateProfileError,
+            AdapterError,
+        ) as exc:
+            console.print(f"[red]Browser session import failed:[/red] {exc}")
+            raise typer.Exit(code=3) from exc
+
+        settings.active_session_user = resolved_user
+        save_settings(settings)
+        session_file = get_session_file(resolved_user)
+        console.print(
+            f"[green]Logged in as @{resolved_user}[/green] via {source}. "
+            f"Session saved to {session_file}"
+        )
+        return
+
+    if not clean_hint:
+        console.print(
+            "[red]Missing login method.[/red] Run `ynk login --from-browser auto` "
+            "(recommended) or `ynk login <username>`."
+        )
+        raise typer.Exit(code=2)
+
+    password = typer.prompt(f"Password for @{clean_hint}", hide_input=True)
+    session_file = get_session_file(clean_hint)
 
     try:
-        adapter.login(clean_user, password, session_file)
+        adapter.login(clean_hint, password, session_file)
     except TwoFactorRequiredError:
         code = typer.prompt("2FA verification code")
         try:
-            adapter.complete_2fa(clean_user, code.strip(), session_file)
+            adapter.complete_2fa(clean_hint, code.strip(), session_file)
         except AdapterError as exc:
             console.print(f"[red]2FA login failed:[/red] {exc}")
             raise typer.Exit(code=3) from exc
     except (LoginRequiredError, RateLimitError, PrivateProfileError, AdapterError) as exc:
         console.print(f"[red]Login failed:[/red] {exc}")
+        console.print(
+            "[dim]Tip: Try `ynk login --from-browser auto` to import your browser session "
+            "without password challenges.[/dim]"
+        )
         raise typer.Exit(code=3) from exc
 
-    settings.active_session_user = clean_user
+    settings.active_session_user = clean_hint
     save_settings(settings)
-    console.print(f"[green]Logged in as @{clean_user}.[/green] Session saved to {session_file}")
+    console.print(f"[green]Logged in as @{clean_hint}.[/green] Session saved to {session_file}")
 
 
 @app.command()
