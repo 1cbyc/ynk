@@ -147,6 +147,16 @@
                 <td><code>--tagged</code></td>
                 <td>No*</td>
               </tr>
+              <tr>
+                <td>Meta Threads video posts &amp; carousels (<code>threads.com</code> / <code>threads.net</code>)</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>Meta Threads public profiles</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -168,7 +178,11 @@ ynk get natgeo @nasa
 ynk get https://www.instagram.com/natgeo/ /natgeo/reels/
 
 # Individual post, reel, or TV URLs
-ynk get https://www.instagram.com/reel/SHORTCODE/ https://www.instagram.com/p/SHORTCODE/</code></pre>
+ynk get https://www.instagram.com/reel/SHORTCODE/ https://www.instagram.com/p/SHORTCODE/
+
+# Meta Threads posts, carousels, and profiles (threads.com or threads.net)
+ynk get https://www.threads.com/@username/post/CODE https://www.threads.net/t/CODE
+ynk get https://www.threads.com/@username threads:@username</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-inputs">Copy</button>
         </div>
       </section>
@@ -183,6 +197,8 @@ ynk get https://www.instagram.com/reel/SHORTCODE/ https://www.instagram.com/p/SH
     │   └── 2026-02-01_100000_C8abcDEF123.mp4
     ├── reels/
     │   └── 2026-02-04_142000_D1xYz987654.mp4
+    ├── threads/
+    │   └── 2026-02-06_091500_C9tHrEaD123.mp4
     ├── stories/
     └── highlights/
         └── Behind_The_Scenes/</code></pre>
@@ -206,7 +222,7 @@ ynk get https://www.instagram.com/reel/SHORTCODE/ https://www.instagram.com/p/SH
               <tr><td><code>{shortcode}</code></td><td>Instagram post/reel shortcode or story media ID</td></tr>
               <tr><td><code>{slide}</code></td><td><code>_slideN</code> for carousel items, empty otherwise</td></tr>
               <tr><td><code>{username}</code></td><td>Sanitized profile handle</td></tr>
-              <tr><td><code>{source}</code></td><td><code>posts</code>, <code>reels</code>, <code>stories</code>, <code>highlights</code>, or <code>tagged</code></td></tr>
+              <tr><td><code>{source}</code></td><td><code>posts</code>, <code>reels</code>, <code>threads</code>, <code>stories</code>, <code>highlights</code>, or <code>tagged</code></td></tr>
               <tr><td><code>{caption_short}</code></td><td>First 40 sanitized characters of the caption</td></tr>
             </tbody>
           </table>

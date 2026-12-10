@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+Platform = Literal["instagram", "threads"]
+
 
 class Source(str, Enum):
     POSTS = "posts"
@@ -14,6 +16,7 @@ class Source(str, Enum):
     STORIES = "stories"
     HIGHLIGHTS = "highlights"
     TAGGED = "tagged"
+    THREADS = "threads"
 
 
 class VideoQuality(str, Enum):
@@ -50,6 +53,8 @@ class ItemStatus(str, Enum):
 class Target(BaseModel):
     kind: Literal["profile", "post"]
     value: str
+    platform: Platform = "instagram"
+    username: str | None = None
 
 
 class ProfileInfo(BaseModel):
@@ -59,6 +64,7 @@ class ProfileInfo(BaseModel):
     media_count: int = 0
     is_private: bool = False
     followed_by_viewer: bool = False
+    platform: Platform = "instagram"
 
 
 class MediaItem(BaseModel):
@@ -79,6 +85,7 @@ class MediaItem(BaseModel):
     width: int | None = None
     height: int | None = None
     variants: list[VideoVariant] = Field(default_factory=list)
+    platform: Platform = "instagram"
 
 
 class DownloadOptions(BaseModel):

@@ -29,6 +29,7 @@ from ynk.config import (
     Settings,
     get_db_path,
     get_session_file,
+    get_threads_session_file,
     load_settings,
     save_settings,
     setup_logging,
@@ -44,12 +45,14 @@ from ynk.core.browser_session import (
     BrowserSessionError,
     detect_browsers,
     extract_instagram_cookies,
+    extract_threads_cookies,
 )
 from ynk.core.downloader import DownloadEngine
 from ynk.core.events import EventBus, ProgressEvent
-from ynk.core.models import DownloadOptions, VideoQuality
+from ynk.core.models import DownloadOptions, Platform, VideoQuality
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
+from ynk.core.threads_adapter import ThreadsAdapter
 from ynk.core.transcoder import ffmpeg_available
 from ynk.web.hosted import HostedJobStore, IpRateLimiter, register_hosted_routes
 from ynk.web.jobs import JobManager
@@ -93,6 +96,7 @@ class LoginRequest(BaseModel):
 class BrowserLoginRequest(BaseModel):
     browser: str = "auto"
     username: str | None = None
+    platform: Platform = "instagram"
 
 
 class TwoFactorRequest(BaseModel):
@@ -145,6 +149,7 @@ def _check_docs_basic_auth(
 def create_app(
     *,
     adapter: InstagramAdapter | None = None,
+    threads_adapter: Any | None = None,
     archive: Archive | None = None,
     settings: Settings | None = None,
     csrf_token: str | None = None,
@@ -189,14 +194,36 @@ def create_app(
     else:
         active_adapter = adapter
 
+    if threads_adapter is None:
+        real_threads = ThreadsAdapter()
+        if current_settings.active_threads_session_user:
+            tsf = get_threads_session_file(current_settings.active_threads_session_user)
+            if tsf.exists():
+                with contextlib.suppress(AdapterError):
+                    real_threads.load_session(current_settings.active_threads_session_user, tsf)
+        active_threads_adapter: Any = real_threads
+    else:
+        active_threads_adapter = threads_adapter
+
     bus = EventBus()
-    job_manager = JobManager(active_adapter, db, current_settings, bus)
+    job_manager = JobManager(
+        active_adapter,
+        db,
+        current_settings,
+        bus,
+        threads_adapter=active_threads_adapter,
+    )
     hosted_store: HostedJobStore | None = None
     if is_hosted:
         tmp_root = hosted_tmp_dir or Path(
             os.environ.get("YNK_HOSTED_TMP_DIR", str(Path(tempfile.gettempdir()) / "ynk-hosted"))
         )
-        hosted_store = HostedJobStore(active_adapter, current_settings, tmp_root)
+        hosted_store = HostedJobStore(
+            active_adapter,
+            current_settings,
+            tmp_root,
+            threads_adapter=active_threads_adapter,
+        )
 
     @contextlib.asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -241,6 +268,7 @@ def create_app(
     app.state.settings = current_settings
     app.state.archive = db
     app.state.adapter = active_adapter
+    app.state.threads_adapter = active_threads_adapter
     app.state.event_bus = bus
     app.state.job_manager = job_manager
     app.state.hosted_mode = is_hosted
@@ -357,6 +385,7 @@ def create_app(
             "mode": "hosted" if is_hosted else "local",
             "ffmpeg": ffmpeg_available(),
             "qualities": [q.value for q in VideoQuality],
+            "platforms": ["instagram", "threads"],
         }
 
     if is_hosted and hosted_store is not None:
@@ -365,6 +394,7 @@ def create_app(
             store=hosted_store,
             adapter=active_adapter,
             settings=current_settings,
+            threads_adapter=active_threads_adapter,
             preview_limiter=hosted_preview_limiter,
             download_limiter=hosted_download_limiter,
         )
@@ -380,6 +410,7 @@ def create_app(
             app.state.adapter,
             app.state.archive,
             cur,
+            threads_adapter=app.state.threads_adapter,
             event_bus=app.state.event_bus,
             rate_limiter=RateLimiter(cur.request_delay_min, cur.request_delay_max),
         )
@@ -474,9 +505,14 @@ def create_app(
     async def api_session() -> dict[str, Any]:
         active: InstagramAdapter = app.state.adapter
         username = active.get_logged_in_user()
+        threads_user = app.state.threads_adapter.get_logged_in_user()
         return {
             "logged_in": username is not None,
             "username": username,
+            "threads": {
+                "logged_in": threads_user is not None,
+                "username": threads_user,
+            },
         }
 
     @app.get("/api/session/browsers")
@@ -487,13 +523,13 @@ def create_app(
     @app.post("/api/login/browser")
     async def api_login_browser(body: BrowserLoginRequest) -> dict[str, Any]:
         clean_hint = body.username.strip().lstrip("@").lower() if body.username else None
+        is_threads = body.platform == "threads"
+        extractor = extract_threads_cookies if is_threads else extract_instagram_cookies
+        target_adapter = app.state.threads_adapter if is_threads else app.state.adapter
         try:
-            source, extracted = await asyncio.to_thread(
-                extract_instagram_cookies,
-                body.browser,
-            )
+            source, extracted = await asyncio.to_thread(extractor, body.browser)
             resolved_user = await asyncio.to_thread(
-                app.state.adapter.import_cookies,
+                target_adapter.import_cookies,
                 extracted,
                 clean_hint,
             )
@@ -502,11 +538,19 @@ def create_app(
         except AdapterError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
-        app.state.pending_2fa_user = None
         cur: Settings = app.state.settings
-        cur.active_session_user = resolved_user
+        if is_threads:
+            cur.active_threads_session_user = resolved_user
+        else:
+            app.state.pending_2fa_user = None
+            cur.active_session_user = resolved_user
         save_settings(cur)
-        return {"ok": True, "username": resolved_user, "browser": source}
+        return {
+            "ok": True,
+            "platform": body.platform,
+            "username": resolved_user,
+            "browser": source,
+        }
 
     @app.post("/api/login")
     async def api_login(body: LoginRequest) -> dict[str, Any]:
@@ -550,13 +594,23 @@ def create_app(
         return {"ok": True, "username": pending_user}
 
     @app.post("/api/logout")
-    async def api_logout() -> dict[str, bool]:
+    async def api_logout(platform: str = "instagram") -> dict[str, bool]:
         cur: Settings = app.state.settings
-        session_file = (
-            get_session_file(cur.active_session_user) if cur.active_session_user else None
-        )
-        app.state.adapter.logout(session_file)
-        cur.active_session_user = None
+        target_platform = platform.strip().lower()
+        if target_platform in {"instagram", "all"}:
+            session_file = (
+                get_session_file(cur.active_session_user) if cur.active_session_user else None
+            )
+            app.state.adapter.logout(session_file)
+            cur.active_session_user = None
+        if target_platform in {"threads", "all"}:
+            t_session_file = (
+                get_threads_session_file(cur.active_threads_session_user)
+                if cur.active_threads_session_user
+                else None
+            )
+            app.state.threads_adapter.logout(t_session_file)
+            cur.active_threads_session_user = None
         save_settings(cur)
         return {"ok": True}
 

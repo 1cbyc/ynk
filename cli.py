@@ -30,6 +30,7 @@ from ynk.config import (
     Settings,
     get_db_path,
     get_session_file,
+    get_threads_session_file,
     load_settings,
     save_settings,
     setup_logging,
@@ -47,16 +48,18 @@ from ynk.core.browser_session import (
     SUPPORTED_BROWSERS,
     BrowserSessionError,
     extract_instagram_cookies,
+    extract_threads_cookies,
 )
 from ynk.core.downloader import DownloadEngine, RunSummary
 from ynk.core.events import EventBus, EventType, ProgressEvent
 from ynk.core.models import DownloadOptions, JobRecord, JobStatus, Target, VideoQuality
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
+from ynk.core.threads_adapter import ThreadsAdapter
 
 app = typer.Typer(
     name="ynk",
-    help="Local Instagram video downloader (CLI + local web UI).",
+    help="Local Instagram & Meta Threads video downloader (CLI + local web UI).",
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="View or update ynk settings.")
@@ -72,6 +75,16 @@ def _load_adapter(settings: Settings) -> InstaloaderAdapter:
         if session_file.exists():
             with contextlib.suppress(AdapterError):
                 adapter.load_session(settings.active_session_user, session_file)
+    return adapter
+
+
+def _load_threads_adapter(settings: Settings) -> ThreadsAdapter:
+    adapter = ThreadsAdapter()
+    if settings.active_threads_session_user:
+        session_file = get_threads_session_file(settings.active_threads_session_user)
+        if session_file.exists():
+            with contextlib.suppress(AdapterError):
+                adapter.load_session(settings.active_threads_session_user, session_file)
     return adapter
 
 
@@ -98,10 +111,18 @@ def _run_download(targets: list[Target], options: DownloadOptions, raw_input: st
     setup_logging()
     settings = load_settings()
     adapter = _load_adapter(settings)
+    threads_adapter = _load_threads_adapter(settings)
     archive = Archive(get_db_path())
     bus = EventBus()
     limiter = RateLimiter(settings.request_delay_min, settings.request_delay_max)
-    engine = DownloadEngine(adapter, archive, settings, event_bus=bus, rate_limiter=limiter)
+    engine = DownloadEngine(
+        adapter,
+        archive,
+        settings,
+        threads_adapter=threads_adapter,
+        event_bus=bus,
+        rate_limiter=limiter,
+    )
 
     if options.dry_run:
         try:
@@ -247,7 +268,10 @@ def _summary_to_status(summary: RunSummary) -> JobStatus:
 
 @app.command()
 def get(
-    inputs: Annotated[list[str], typer.Argument(help="Usernames, profile URLs, or post/reel URLs")],
+    inputs: Annotated[
+        list[str],
+        typer.Argument(help="Instagram or Meta Threads usernames, profile URLs, or post/reel URLs"),
+    ],
     posts: Annotated[
         bool, typer.Option("--posts/--no-posts", help="Include feed video posts")
     ] = True,
@@ -297,7 +321,7 @@ def get(
         bool, typer.Option("--dry-run", help="List videos without downloading")
     ] = False,
 ) -> None:
-    """Download videos from one or more Instagram profiles or posts."""
+    """Download videos from one or more Instagram or Meta Threads profiles or posts."""
     raw = " ".join(inputs)
     try:
         targets = resolve_many(raw)
@@ -333,29 +357,76 @@ def login(
     username: Annotated[
         str | None,
         typer.Argument(
-            help="Your Instagram username (omit when using --from-browser or --cookies)"
+            help="Your username (omit when using --from-browser or --cookies)"
         ),
     ] = None,
+    platform: Annotated[
+        str,
+        typer.Option(
+            "--platform",
+            "-p",
+            help="Platform to authenticate: instagram (default) or threads",
+        ),
+    ] = "instagram",
     from_browser: Annotated[
         str | None,
         typer.Option(
             "--from-browser",
             "-b",
-            help=f"Import your local browser Instagram session ({', '.join(SUPPORTED_BROWSERS)})",
+            help=f"Import your local browser session ({', '.join(SUPPORTED_BROWSERS)})",
         ),
     ] = None,
     cookies: Annotated[
         Path | None,
         typer.Option(
             "--cookies",
-            help="Import Instagram cookies from a local cookies.txt or Firefox cookies.sqlite file",
+            help="Import cookies from a local cookies.txt or Firefox cookies.sqlite file",
         ),
     ] = None,
 ) -> None:
-    """Log in to Instagram via local browser session import or password (0600)."""
+    """Log in to Instagram or Meta Threads via browser session import or password (0600)."""
     settings = load_settings()
-    adapter = InstaloaderAdapter()
+    target_platform = platform.strip().lower()
+    if target_platform not in {"instagram", "threads"}:
+        console.print("[red]Invalid platform.[/red] Choose 'instagram' or 'threads'.")
+        raise typer.Exit(code=2)
+
     clean_hint = username.strip().lstrip("@").lower() if username else None
+
+    if target_platform == "threads":
+        if from_browser is None and cookies is None:
+            console.print(
+                "[red]Threads login uses browser cookies.[/red] "
+                "Run `ynk login --platform threads --from-browser auto` or `--cookies <file>`."
+            )
+            raise typer.Exit(code=2)
+        threads_adapter = ThreadsAdapter()
+        try:
+            source, extracted = extract_threads_cookies(
+                from_browser or "auto",
+                cookie_file=cookies,
+            )
+            resolved_user = threads_adapter.import_cookies(extracted, username=clean_hint)
+        except (
+            BrowserSessionError,
+            LoginRequiredError,
+            RateLimitError,
+            PrivateProfileError,
+            AdapterError,
+        ) as exc:
+            console.print(f"[red]Threads session import failed:[/red] {exc}")
+            raise typer.Exit(code=3) from exc
+
+        settings.active_threads_session_user = resolved_user
+        save_settings(settings)
+        session_file = get_threads_session_file(resolved_user)
+        console.print(
+            f"[green]Logged in to Threads as @{resolved_user}[/green] via {source}. "
+            f"Session saved to {session_file}"
+        )
+        return
+
+    adapter = InstaloaderAdapter()
 
     if from_browser is not None or cookies is not None:
         try:
@@ -416,45 +487,95 @@ def login(
 
 
 @app.command()
-def logout() -> None:
+def logout(
+    platform: Annotated[
+        str,
+        typer.Option(
+            "--platform",
+            "-p",
+            help="Platform session to remove: instagram, threads, or all",
+        ),
+    ] = "instagram",
+) -> None:
     """Log out and delete the stored session file."""
     settings = load_settings()
-    if not settings.active_session_user:
+    target_platform = platform.strip().lower()
+    if target_platform not in {"instagram", "threads", "all"}:
+        console.print("[red]Invalid platform.[/red] Choose 'instagram', 'threads', or 'all'.")
+        raise typer.Exit(code=2)
+
+    removed = False
+    if target_platform in {"instagram", "all"} and settings.active_session_user:
+        session_file = get_session_file(settings.active_session_user)
+        adapter = InstaloaderAdapter()
+        adapter.logout(session_file)
+        settings.active_session_user = None
+        removed = True
+    if target_platform in {"threads", "all"} and settings.active_threads_session_user:
+        t_session_file = get_threads_session_file(settings.active_threads_session_user)
+        t_adapter = ThreadsAdapter()
+        t_adapter.logout(t_session_file)
+        settings.active_threads_session_user = None
+        removed = True
+
+    if not removed:
         console.print("Not logged in.")
         return
-    session_file = get_session_file(settings.active_session_user)
-    adapter = InstaloaderAdapter()
-    adapter.logout(session_file)
-    settings.active_session_user = None
     save_settings(settings)
     console.print("[green]Logged out and removed saved session.[/green]")
 
 
 @app.command()
 def whoami() -> None:
-    """Show the currently logged-in Instagram account."""
+    """Show the currently logged-in Instagram and Threads accounts."""
     settings = load_settings()
-    if not settings.active_session_user:
+    if not settings.active_session_user and not settings.active_threads_session_user:
         console.print("Not logged in (anonymous mode).")
         return
-    session_file = get_session_file(settings.active_session_user)
-    if not session_file.exists():
-        console.print(f"Session for @{settings.active_session_user} is missing. Run `ynk login`.")
-        raise typer.Exit(code=3)
-    console.print(f"Logged in as [bold]@{settings.active_session_user}[/bold]")
+    if settings.active_session_user:
+        session_file = get_session_file(settings.active_session_user)
+        if not session_file.exists():
+            console.print(
+                f"Instagram session for @{settings.active_session_user} is missing. "
+                "Run `ynk login`."
+            )
+            raise typer.Exit(code=3)
+        console.print(f"Instagram: logged in as [bold]@{settings.active_session_user}[/bold]")
+    if settings.active_threads_session_user:
+        t_session_file = get_threads_session_file(settings.active_threads_session_user)
+        if not t_session_file.exists():
+            console.print(
+                f"Threads session for @{settings.active_threads_session_user} is missing. "
+                "Run `ynk login --platform threads --from-browser auto`."
+            )
+            raise typer.Exit(code=3)
+        console.print(
+            f"Threads: logged in as [bold]@{settings.active_threads_session_user}[/bold]"
+        )
 
 
 @app.command()
 def sync() -> None:
-    """Re-run every previously downloaded profile and fetch only new videos."""
+    """Re-run every previously downloaded Instagram and Threads profile and fetch new videos."""
     archive = Archive(get_db_path())
-    profiles = archive.list_downloaded_profiles()
+    profile_targets = archive.list_downloaded_profile_targets()
     archive.close()
-    if not profiles:
+    if not profile_targets:
         console.print("No previously downloaded profiles found.")
         return
-    targets = [Target(kind="profile", value=p) for p in profiles]
-    code = _run_download(targets, DownloadOptions(), " ".join(profiles))
+    targets = [
+        Target(
+            kind="profile",
+            value=username,
+            platform="threads" if platform == "threads" else "instagram",
+        )
+        for platform, username in profile_targets
+    ]
+    raw_names = [
+        f"threads:@{username}" if platform == "threads" else username
+        for platform, username in profile_targets
+    ]
+    code = _run_download(targets, DownloadOptions(), " ".join(raw_names))
     raise typer.Exit(code=code)
 
 

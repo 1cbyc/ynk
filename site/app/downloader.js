@@ -123,7 +123,11 @@
           .map((item) => {
             const dims = item.width && item.height ? `${item.width}x${item.height}` : "";
             const hdLabel = dims ? `Download HD ${dims}` : "Download HD";
-            const itemUrl = `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`;
+            const itemUrl =
+              item.post_url ||
+              (item.platform === "threads"
+                ? `https://www.threads.com/t/${encodeURIComponent(item.shortcode)}`
+                : `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`);
             return `<div class="app-item-row">
               <div class="app-item-info">
                 <span class="mono">${escapeHtml(item.shortcode)}${item.slide ? `#${item.slide}` : ""}</span>

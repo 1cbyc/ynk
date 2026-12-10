@@ -17,6 +17,7 @@ from typing import Any
 from ynk.core.adapter import AdapterError
 
 INSTAGRAM_DOMAIN = "instagram.com"
+THREADS_DOMAINS = ("threads.com", "threads.net")
 REQUIRED_COOKIES = ("sessionid", "csrftoken")
 
 
@@ -208,16 +209,27 @@ def detect_browsers(platform: str | None = None) -> list[dict[str, Any]]:
     return results
 
 
-def _is_instagram_host(host: str) -> bool:
+def _matches_domains(host: str, domains: tuple[str, ...]) -> bool:
     clean = host.strip().lower().lstrip(".")
-    return clean == INSTAGRAM_DOMAIN or clean.endswith(f".{INSTAGRAM_DOMAIN}")
+    return any(clean == dom or clean.endswith(f".{dom}") for dom in domains)
 
 
-def _cookies_from_jar(jar: CookieJar) -> dict[str, str]:
+def _is_instagram_host(host: str) -> bool:
+    return _matches_domains(host, (INSTAGRAM_DOMAIN,))
+
+
+def _is_threads_host(host: str) -> bool:
+    return _matches_domains(host, THREADS_DOMAINS)
+
+
+def _cookies_from_jar(
+    jar: CookieJar,
+    domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+) -> dict[str, str]:
     now = time.time()
     cookies: dict[str, str] = {}
     for cookie in jar:
-        if not _is_instagram_host(cookie.domain or ""):
+        if not _matches_domains(cookie.domain or "", domains):
             continue
         if cookie.expires is not None and cookie.expires > 0 and cookie.expires < now:
             continue
@@ -226,9 +238,14 @@ def _cookies_from_jar(jar: CookieJar) -> dict[str, str]:
     return cookies
 
 
-def _read_firefox_sqlite(sqlite_path: Path) -> dict[str, str]:
+def _read_firefox_sqlite(
+    sqlite_path: Path,
+    domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+) -> dict[str, str]:
     now = int(time.time())
     cookies: dict[str, str] = {}
+    where_clause = " OR ".join("host LIKE ?" for _ in domains)
+    params = tuple(f"%{dom}" for dom in domains)
     with tempfile.TemporaryDirectory(prefix="ynk-ff-") as tmp_dir:
         tmp_root = Path(tmp_dir)
         with contextlib.suppress(OSError):
@@ -244,13 +261,14 @@ def _read_firefox_sqlite(sqlite_path: Path) -> dict[str, str]:
         conn = sqlite3.connect(f"file:{copied_db}?mode=ro", uri=True)
         try:
             rows = conn.execute(
-                "SELECT host, name, value, expiry FROM moz_cookies WHERE host LIKE '%instagram.com'"
+                f"SELECT host, name, value, expiry FROM moz_cookies WHERE {where_clause}",
+                params,
             ).fetchall()
         finally:
             conn.close()
 
     for host, name, value, expiry in rows:
-        if not _is_instagram_host(str(host or "")):
+        if not _matches_domains(str(host or ""), domains):
             continue
         if expiry and int(expiry) > 0 and int(expiry) < now:
             continue
@@ -271,16 +289,23 @@ def _find_gecko_cookie_files(browser_id: str, platform: str | None = None) -> li
     return files
 
 
-def _read_gecko_cookies_native(browser_id: str, platform: str | None = None) -> dict[str, str]:
+def _read_gecko_cookies_native(
+    browser_id: str,
+    platform: str | None = None,
+    domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+) -> dict[str, str]:
     for sqlite_path in _find_gecko_cookie_files(browser_id, platform):
         with contextlib.suppress(OSError, sqlite3.Error):
-            cookies = _read_firefox_sqlite(sqlite_path)
+            cookies = _read_firefox_sqlite(sqlite_path, domains=domains)
             if _has_session_cookies(cookies):
                 return cookies
     return {}
 
 
-def parse_netscape_cookies(cookie_file: Path) -> dict[str, str]:
+def parse_netscape_cookies(
+    cookie_file: Path,
+    domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+) -> dict[str, str]:
     now = int(time.time())
     cookies: dict[str, str] = {}
     try:
@@ -300,7 +325,7 @@ def parse_netscape_cookies(cookie_file: Path) -> dict[str, str]:
         if len(parts) < 7:
             continue
         host, _include_sub, _path, _secure, expiry_raw, name, value = parts[:7]
-        if not _is_instagram_host(host):
+        if not _matches_domains(host, domains):
             continue
         with contextlib.suppress(ValueError):
             expiry = int(expiry_raw)
@@ -322,7 +347,13 @@ def _load_browser_cookie3() -> Any | None:
         return None
 
 
-def _extract_from_single_browser(browser_id: str) -> dict[str, str]:
+def _extract_from_single_browser(
+    browser_id: str,
+    *,
+    domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+    service_label: str = "Instagram",
+    site_hint: str = "instagram.com",
+) -> dict[str, str]:
     spec = BROWSER_BY_ID.get(browser_id)
     if spec is None:
         supported = ", ".join(SUPPORTED_BROWSERS)
@@ -334,16 +365,17 @@ def _extract_from_single_browser(browser_id: str) -> dict[str, str]:
     if bc3 is not None:
         loader: Callable[..., CookieJar] | None = getattr(bc3, browser_id, None)
         if loader is not None:
-            try:
-                jar = loader(domain_name=INSTAGRAM_DOMAIN)
-                cookies = _cookies_from_jar(jar)
-                if _has_session_cookies(cookies):
-                    return cookies
-            except Exception as exc:
-                bc3_error = exc
+            for domain in domains:
+                try:
+                    jar = loader(domain_name=domain)
+                    cookies = _cookies_from_jar(jar, domains=domains)
+                    if _has_session_cookies(cookies):
+                        return cookies
+                except Exception as exc:
+                    bc3_error = exc
 
     if browser_id in GECKO_BROWSERS:
-        native_cookies = _read_gecko_cookies_native(browser_id)
+        native_cookies = _read_gecko_cookies_native(browser_id, domains=domains)
         if _has_session_cookies(native_cookies):
             return native_cookies
 
@@ -367,19 +399,22 @@ def _extract_from_single_browser(browser_id: str) -> dict[str, str]:
                 f"Allow OS keychain access when prompted, or try Firefox."
             ) from bc3_error
         raise BrowserSessionError(
-            f"Could not read Instagram session from {spec.label}: {detail}"
+            f"Could not read {service_label} session from {spec.label}: {detail}"
         ) from bc3_error
 
     raise BrowserSessionError(
-        f"No active Instagram session found in {spec.label}. "
-        f"Sign in to instagram.com in {spec.label} and try again."
+        f"No active {service_label} session found in {spec.label}. "
+        f"Sign in to {site_hint} in {spec.label} and try again."
     )
 
 
-def extract_instagram_cookies(
+def _extract_cookies_for_service(
     browser: str = "auto",
     *,
     cookie_file: Path | None = None,
+    domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+    service_label: str = "Instagram",
+    site_hint: str = "instagram.com",
 ) -> tuple[str, dict[str, str]]:
     if cookie_file is not None:
         resolved = cookie_file.expanduser()
@@ -387,15 +422,15 @@ def extract_instagram_cookies(
             raise BrowserSessionError(f"Cookie file not found: {resolved}")
         header = resolved.read_bytes()[:16]
         if header.startswith(b"SQLite format 3"):
-            cookies = _read_firefox_sqlite(resolved)
+            cookies = _read_firefox_sqlite(resolved, domains=domains)
             source = "firefox-sqlite"
         else:
-            cookies = parse_netscape_cookies(resolved)
+            cookies = parse_netscape_cookies(resolved, domains=domains)
             source = "cookies-file"
         if not _has_session_cookies(cookies):
             raise BrowserSessionError(
-                "No logged-in Instagram session cookies (`sessionid` and `csrftoken`) found in "
-                f"{resolved.name}."
+                f"No logged-in {service_label} session cookies (`sessionid` and `csrftoken`) "
+                f"found in {resolved.name}."
             )
         return source, cookies
 
@@ -408,19 +443,57 @@ def extract_instagram_cookies(
         last_error: BrowserSessionError | None = None
         for browser_id in ordered_ids:
             try:
-                cookies = _extract_from_single_browser(browser_id)
+                cookies = _extract_from_single_browser(
+                    browser_id,
+                    domains=domains,
+                    service_label=service_label,
+                    site_hint=site_hint,
+                )
                 if _has_session_cookies(cookies):
                     return browser_id, cookies
             except BrowserSessionError as exc:
                 last_error = exc
         if last_error is not None:
             raise BrowserSessionError(
-                "No logged-in Instagram session found in your installed browsers. "
-                "Open instagram.com in Chrome or Firefox, sign in, and try again."
+                f"No logged-in {service_label} session found in your installed browsers. "
+                f"Open {site_hint} in Chrome or Firefox, sign in, and try again."
             ) from last_error
         raise BrowserSessionError(
             "No supported browsers detected on this machine. Use `--cookies` or password login."
         )
 
-    cookies = _extract_from_single_browser(clean_browser)
+    cookies = _extract_from_single_browser(
+        clean_browser,
+        domains=domains,
+        service_label=service_label,
+        site_hint=site_hint,
+    )
     return clean_browser, cookies
+
+
+def extract_instagram_cookies(
+    browser: str = "auto",
+    *,
+    cookie_file: Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    return _extract_cookies_for_service(
+        browser,
+        cookie_file=cookie_file,
+        domains=(INSTAGRAM_DOMAIN,),
+        service_label="Instagram",
+        site_hint="instagram.com",
+    )
+
+
+def extract_threads_cookies(
+    browser: str = "auto",
+    *,
+    cookie_file: Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    return _extract_cookies_for_service(
+        browser,
+        cookie_file=cookie_file,
+        domains=THREADS_DOMAINS,
+        service_label="Threads",
+        site_hint="threads.com",
+    )

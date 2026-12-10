@@ -244,7 +244,7 @@ function renderSettingsForm() {
 
 async function detectActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const parsed = tab?.url ? window.YnkTarget.parseInstagramUrl(tab.url) : null;
+  const parsed = tab?.url ? window.YnkTarget.parseSupportedUrl(tab.url) : null;
   uiState.detected = parsed;
 
   const bar = document.getElementById("detected-bar");

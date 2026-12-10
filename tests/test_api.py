@@ -145,7 +145,11 @@ def test_login_2fa_and_logout(tmp_path: Path) -> None:
     client, token, archive = _make_client(tmp_path, adapter=adapter)
     headers = {"X-YNK-Token": token}
     try:
-        assert client.get("/api/session").json() == {"logged_in": False, "username": None}
+        assert client.get("/api/session").json() == {
+            "logged_in": False,
+            "username": None,
+            "threads": {"logged_in": False, "username": None},
+        }
 
         r1 = client.post(
             "/api/login",
@@ -160,11 +164,19 @@ def test_login_2fa_and_logout(tmp_path: Path) -> None:
         assert r2.status_code == 200
         assert r2.json() == {"ok": True, "username": "alice"}
 
-        assert client.get("/api/session").json() == {"logged_in": True, "username": "alice"}
+        assert client.get("/api/session").json() == {
+            "logged_in": True,
+            "username": "alice",
+            "threads": {"logged_in": False, "username": None},
+        }
 
         r3 = client.post("/api/logout", headers=headers)
         assert r3.status_code == 200
-        assert client.get("/api/session").json() == {"logged_in": False, "username": None}
+        assert client.get("/api/session").json() == {
+            "logged_in": False,
+            "username": None,
+            "threads": {"logged_in": False, "username": None},
+        }
     finally:
         client.app.state.job_manager.shutdown()  # type: ignore[attr-defined]
         archive.close()
@@ -199,11 +211,17 @@ def test_browser_session_endpoints(tmp_path: Path) -> None:
             )
 
         assert r_ok.status_code == 200
-        assert r_ok.json() == {"ok": True, "username": "browseralice", "browser": "chrome"}
+        assert r_ok.json() == {
+            "ok": True,
+            "platform": "instagram",
+            "username": "browseralice",
+            "browser": "chrome",
+        }
         assert "super-secret-session-cookie" not in r_ok.text
         assert client.get("/api/session").json() == {
             "logged_in": True,
             "username": "browseralice",
+            "threads": {"logged_in": False, "username": None},
         }
 
         from ynk.core.browser_session import BrowserSessionError
@@ -314,7 +332,11 @@ def test_real_adapter_session_endpoint(tmp_path: Path) -> None:
     try:
         r = client.get("/api/session")
         assert r.status_code == 200
-        assert r.json() == {"logged_in": False, "username": None}
+        assert r.json() == {
+            "logged_in": False,
+            "username": None,
+            "threads": {"logged_in": False, "username": None},
+        }
     finally:
         app.state.job_manager.shutdown()
         archive.close()

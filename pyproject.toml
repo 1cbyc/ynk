@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ynk"
 version = "0.1.3"
-description = "Local Instagram video downloader with CLI and local web UI"
+description = "Local Instagram & Meta Threads video downloader with CLI and local web UI"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 authors = [
     { name = "1cbyc" },
 ]
-keywords = ["instagram", "video-downloader", "reels", "cli", "fastapi", "instaloader"]
+keywords = ["instagram", "threads", "meta-threads", "video-downloader", "reels", "cli", "fastapi", "instaloader"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -28,6 +28,7 @@ classifiers = [
 ]
 dependencies = [
     "instaloader>=4.13",
+    "requests>=2.31",
     "browser-cookie3>=0.20",
     "typer>=0.12",
     "rich>=13.7",

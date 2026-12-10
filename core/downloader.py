@@ -34,6 +34,7 @@ from ynk.core.models import (
     VideoQuality,
 )
 from ynk.core.ratelimit import RateLimiter
+from ynk.core.threads_adapter import ThreadsAdapter
 from ynk.core.transcoder import select_stream_url, transcode_media
 
 logger = logging.getLogger("ynk.downloader")
@@ -198,10 +199,12 @@ class DownloadEngine:
         archive: Archive,
         settings: Settings,
         *,
+        threads_adapter: Any | None = None,
         event_bus: EventBus | None = None,
         rate_limiter: RateLimiter | None = None,
     ) -> None:
         self.adapter = adapter
+        self.threads_adapter: Any | None = threads_adapter
         self.archive = archive
         self.settings = settings
         self.events = event_bus or EventBus()
@@ -210,17 +213,32 @@ class DownloadEngine:
             settings.request_delay_max,
         )
 
+    def _adapter_for_platform(self, platform: str) -> Any:
+        if platform == "threads":
+            if self.threads_adapter is None:
+                self.threads_adapter = ThreadsAdapter()
+            return self.threads_adapter
+        return self.adapter
+
     def preview(self, targets: list[Target], options: DownloadOptions) -> list[TargetPreview]:
         previews: list[TargetPreview] = []
         sources = selected_sources(options)
         for target in targets:
+            active_adapter = self._adapter_for_platform(target.platform)
             try:
                 profile: ProfileInfo | None = None
                 if target.kind == "profile":
-                    profile = self.adapter.get_profile(target.value)
-                    raw_items = list(self.adapter.iter_profile_media(target.value, sources))
+                    profile = active_adapter.get_profile(target.value)
+                    target_sources = {Source.THREADS} if target.platform == "threads" else sources
+                    raw_items = list(
+                        active_adapter.iter_profile_media(target.value, target_sources)
+                    )
+                elif target.platform == "threads":
+                    raw_items = active_adapter.get_post_media(
+                        target.value, username=target.username
+                    )
                 else:
-                    raw_items = self.adapter.get_post_media(target.value)
+                    raw_items = active_adapter.get_post_media(target.value)
                 items = filter_and_sort_items(deduplicate_items(raw_items), options)
                 counts: dict[str, int] = {}
                 for item in items:
@@ -336,7 +354,9 @@ class DownloadEngine:
                         _write_metadata_sidecar(item, dest)
                     if get_thumbs and item.thumbnail_url:
                         _download_thumbnail(
-                            self.adapter, item.thumbnail_url, dest.with_suffix(".jpg")
+                            self._adapter_for_platform(item.platform),
+                            item.thumbnail_url,
+                            dest.with_suffix(".jpg"),
                         )
 
                     self.archive.record_item(
@@ -398,10 +418,13 @@ class DownloadEngine:
         sources: set[Source],
         options: DownloadOptions,
     ) -> Iterator[MediaItem]:
+        active_adapter = self._adapter_for_platform(target.platform)
+        target_sources = {Source.THREADS} if target.platform == "threads" else sources
+
         if target.kind == "profile" and not options.oldest_first:
             seen: set[tuple[str, int]] = set()
             yielded = 0
-            for item in self.adapter.iter_profile_media(target.value, sources):
+            for item in active_adapter.iter_profile_media(target.value, target_sources):
                 key = (item.shortcode, item.slide)
                 if key in seen:
                     continue
@@ -415,9 +438,11 @@ class DownloadEngine:
             return
 
         if target.kind == "profile":
-            raw_items = list(self.adapter.iter_profile_media(target.value, sources))
+            raw_items = list(active_adapter.iter_profile_media(target.value, target_sources))
+        elif target.platform == "threads":
+            raw_items = active_adapter.get_post_media(target.value, username=target.username)
         else:
-            raw_items = self.adapter.get_post_media(target.value)
+            raw_items = active_adapter.get_post_media(target.value)
         yield from filter_and_sort_items(deduplicate_items(raw_items), options)
 
     def _download_with_retries(
@@ -456,7 +481,8 @@ class DownloadEngine:
                 )
 
             try:
-                written = self.adapter.download_stream(
+                active_adapter = self._adapter_for_platform(item.platform)
+                written = active_adapter.download_stream(
                     stream_url,
                     part_path,
                     on_progress=_on_progress,
@@ -503,6 +529,7 @@ class DownloadEngine:
 def _write_metadata_sidecar(item: MediaItem, video_path: Path) -> None:
     meta_path = video_path.with_suffix(".json")
     payload = {
+        "platform": item.platform,
         "shortcode": item.shortcode,
         "slide": item.slide,
         "username": item.username,

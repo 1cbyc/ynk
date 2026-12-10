@@ -501,7 +501,14 @@ async function setupContextMenu() {
     id: CONTEXT_MENU_ID,
     title: "Download video with ynk",
     contexts: ["page", "link", "video"],
-    documentUrlPatterns: ["https://www.instagram.com/*", "https://instagram.com/*"],
+    documentUrlPatterns: [
+      "https://www.instagram.com/*",
+      "https://instagram.com/*",
+      "https://www.threads.net/*",
+      "https://threads.net/*",
+      "https://www.threads.com/*",
+      "https://threads.com/*",
+    ],
   });
 }
 
@@ -526,9 +533,9 @@ if (chrome.contextMenus?.onClicked) {
   chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId !== CONTEXT_MENU_ID) return;
     const candidate = info.linkUrl || info.pageUrl || tab?.url || "";
-    const parsed = self.YnkTarget.parseInstagramUrl(candidate);
+    const parsed = self.YnkTarget.parseSupportedUrl(candidate);
     if (!parsed) {
-      notifyUser("ynk", "Open an Instagram reel, post, or profile first.");
+      notifyUser("ynk", "Open an Instagram or Threads post, reel, or profile first.");
       return;
     }
     try {

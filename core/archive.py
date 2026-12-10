@@ -189,6 +189,21 @@ class Archive:
             ).fetchall()
             return [str(row["username"]) for row in rows]
 
+    def list_downloaded_profile_targets(self) -> list[tuple[str, str]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT DISTINCT
+                    CASE WHEN source = 'threads' THEN 'threads' ELSE 'instagram' END AS platform,
+                    username
+                FROM items
+                WHERE status = ?
+                ORDER BY platform ASC, username ASC
+                """,
+                (ItemStatus.DOWNLOADED.value,),
+            ).fetchall()
+            return [(str(row["platform"]), str(row["username"])) for row in rows]
+
     def create_job(
         self,
         job_or_id: JobRecord | str,

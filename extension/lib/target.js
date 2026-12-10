@@ -104,6 +104,106 @@
     return null;
   }
 
+  const THREADS_RESERVED_SEGMENTS = new Set([
+    "",
+    "login",
+    "search",
+    "activity",
+    "settings",
+    "explore",
+    "about",
+    "privacy",
+    "terms",
+    "api",
+    "graphql",
+    "following",
+    "for_you",
+    "liked",
+    "saved",
+    "intent",
+    "t",
+    "post",
+  ]);
+  const THREADS_POST_PREFIXES = new Set(["t", "post"]);
+  const THREADS_PROFILE_TABS = new Set(["media", "replies", "reposts"]);
+
+  function isValidThreadsUsername(name) {
+    if (!name || !USERNAME_RE.test(name)) return false;
+    if (name.startsWith(".") || name.endsWith(".") || name.includes("..")) return false;
+    return !THREADS_RESERVED_SEGMENTS.has(name.toLowerCase());
+  }
+
+  function parseThreadsUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return null;
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return null;
+    }
+
+    const host = parsed.hostname.toLowerCase().replace(/^(www\.|m\.)/, "");
+    if (host !== "threads.net" && host !== "threads.com") {
+      return null;
+    }
+
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (!segments.length) return null;
+
+    const first = segments[0].toLowerCase();
+    if (THREADS_POST_PREFIXES.has(first)) {
+      const code = segments[1];
+      if (!code || !SHORTCODE_RE.test(code)) return null;
+      return {
+        platform: "threads",
+        kind: "post",
+        value: code,
+        input: `https://www.threads.com/t/${code}`,
+        label: `Thread ${code}`,
+        buttonLabel: "Download thread",
+      };
+    }
+
+    if (segments.length >= 3 && THREADS_POST_PREFIXES.has(segments[1].toLowerCase())) {
+      const owner = segments[0].replace(/^@/, "");
+      const code = segments[2];
+      if (isValidThreadsUsername(owner) && SHORTCODE_RE.test(code)) {
+        const cleanOwner = owner.toLowerCase();
+        return {
+          platform: "threads",
+          kind: "post",
+          value: code,
+          input: `https://www.threads.com/@${cleanOwner}/post/${code}`,
+          label: `Thread ${code}`,
+          buttonLabel: "Download thread",
+        };
+      }
+    }
+
+    const candidate = segments[0].replace(/^@/, "");
+    if (isValidThreadsUsername(candidate)) {
+      const username = candidate.toLowerCase();
+      const sub = (segments[1] || "").toLowerCase();
+      if (!sub || THREADS_PROFILE_TABS.has(sub)) {
+        return {
+          platform: "threads",
+          kind: "profile",
+          value: username,
+          input: `https://www.threads.com/@${username}`,
+          label: `Threads @${username}`,
+          buttonLabel: `Download @${username}`,
+          sourceHint: null,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  function parseSupportedUrl(rawUrl) {
+    return parseInstagramUrl(rawUrl) || parseThreadsUrl(rawUrl);
+  }
+
   function formatBytes(bytes) {
     const num = Number(bytes || 0);
     if (num <= 0) return "0 B";
@@ -120,6 +220,8 @@
   const api = {
     isValidUsername,
     parseInstagramUrl,
+    parseThreadsUrl,
+    parseSupportedUrl,
     formatBytes,
   };
 

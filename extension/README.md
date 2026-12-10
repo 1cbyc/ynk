@@ -10,9 +10,9 @@ Built by [github.com/1cbyc](https://github.com/1cbyc). Docs at [ynk.nsisong.com]
 - **Dual mode (Auto / Local / Cloud):**
   - Connects automatically to your local `ynk serve` (`http://127.0.0.1:8765`) when running for unlimited local downloads using your home IP, SQLite deduplication, and saved browser session.
   - Falls back to Cloud mode (1 public video per request, MP4 or MP3) when your local server is not running.
-- **Toolbar popup:** Auto-detects the active Instagram reel, post, or profile tab, with Preview, Download, quality/MP3 selector, live job progress, Pause/Resume/Cancel, and Settings.
-- **Floating inline button on Instagram:** Shadow-DOM isolated download pill on reels, posts, and profile pages (toggleable in Settings).
-- **Right-click context menu:** Right-click any Instagram link or page and choose **Download video with ynk** (gracefully omitted on Firefox for Android where context menus are unavailable).
+- **Toolbar popup:** Auto-detects the active Instagram or Meta Threads post, reel, or profile tab, with Preview, Download, quality/MP3 selector, live job progress, Pause/Resume/Cancel, and Settings.
+- **Floating inline button on Instagram & Threads:** Shadow-DOM isolated download pill on Instagram reels, posts, and profiles as well as `threads.com` and `threads.net` posts and profiles (toggleable in Settings).
+- **Right-click context menu:** Right-click any Instagram or Threads link or page and choose **Download video with ynk** (gracefully omitted on Firefox for Android where context menus are unavailable).
 - **Minimal permissions:** `activeTab`, `storage`, `downloads`, `contextMenus`, and `notifications` (no cookie access, no `<all_urls>`, zero telemetry).
 
 ## Load Locally

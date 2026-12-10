@@ -5,8 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="ynk-api-base" content="https://ynk-api.nsisong.com" />
-  <title>Web App - ynk Instagram Video Downloader</title>
-  <meta name="description" content="Download public Instagram reels, feed videos, and carousel videos directly in your browser using the ynk hosted API." />
+  <title>Web App - ynk Instagram &amp; Threads Video Downloader</title>
+  <meta name="description" content="Download public Instagram &amp; Meta Threads videos, reels, and carousels directly in your browser using the ynk hosted API." />
   <link rel="canonical" href="https://ynk.nsisong.com/app/" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M9 24h14' stroke='%23E1306C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/style.css" />
@@ -69,9 +69,9 @@
       <div class="app-head-row">
         <div>
           <p class="section-label">Hosted Downloader</p>
-          <h1>Download public Instagram videos</h1>
+          <h1>Download public Instagram &amp; Threads videos</h1>
           <p class="lead">
-            Paste a public reel URL, post URL, or profile username to download 1 video per hosted request. Run <code>ynk</code> locally with your browser session for unlimited batch downloads.
+            Paste a public Instagram reel/post URL, Meta Threads post/profile URL, or username to download 1 video per hosted request. Run <code>ynk</code> locally with your browser session for unlimited batch downloads.
           </p>
         </div>
         <div id="api-status-badge" class="status-pill">Checking API...</div>
@@ -79,12 +79,12 @@
     </section>
 
     <section class="app-card">
-      <label for="hosted-inputs" class="app-label">Post/Reel URL or public username (1 video per hosted request)</label>
+      <label for="hosted-inputs" class="app-label">Instagram or Threads URL / public username (1 video per hosted request)</label>
       <textarea
         id="hosted-inputs"
         class="app-textarea"
         rows="2"
-        placeholder="https://www.instagram.com/reel/SHORTCODE/"
+        placeholder="https://www.instagram.com/reel/SHORTCODE/ or https://www.threads.com/@username/post/CODE"
       ></textarea>
 
       <div class="app-checks">

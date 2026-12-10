@@ -191,7 +191,7 @@
       return;
     }
     lastUrl = href;
-    currentTarget = window.YnkTarget ? window.YnkTarget.parseInstagramUrl(href) : null;
+    currentTarget = window.YnkTarget ? window.YnkTarget.parseSupportedUrl(href) : null;
 
     if (!enabled || !currentTarget || dismissedUrl === href) {
       if (hostEl) hostEl.style.display = "none";

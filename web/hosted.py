@@ -96,14 +96,15 @@ def _format_hosted_error(raw_error: str | None) -> str | None:
     if not raw_error:
         return None
     lower = raw_error.lower()
+    service = "Threads" if "threads" in lower else "Instagram"
     if "ynk login" in lower or "requires login" in lower or "401" in lower:
         return (
-            "Instagram blocked anonymous access from the hosted server IP (login required). "
+            f"{service} blocked anonymous access from the hosted server IP (login required). "
             "Run `pip install ynk && ynk serve --open` locally to use your own IP and session."
         )
     if "rate-limit" in lower or "rate limit" in lower or "429" in lower or "please wait" in lower:
         return (
-            "Instagram is currently rate-limiting the hosted server IP. "
+            f"{service} is currently rate-limiting the hosted server IP. "
             "Wait a few minutes or run `pip install ynk && ynk serve --open` locally."
         )
     return raw_error
@@ -152,9 +153,11 @@ class HostedJobStore:
         settings: Settings,
         temp_root: Path,
         *,
+        threads_adapter: Any | None = None,
         ttl_seconds: int = JOB_TTL_SECONDS,
     ) -> None:
         self._adapter = adapter
+        self._threads_adapter = threads_adapter
         self._settings = settings
         self._temp_root = temp_root
         self._temp_root.mkdir(parents=True, exist_ok=True)
@@ -414,6 +417,7 @@ class HostedJobStore:
                 self._adapter,
                 ephemeral_archive,
                 ephemeral_settings,
+                threads_adapter=self._threads_adapter,
                 event_bus=self._bus,
                 rate_limiter=limiter,
             )
@@ -467,6 +471,7 @@ def register_hosted_routes(
     store: HostedJobStore,
     adapter: InstagramAdapter,
     settings: Settings,
+    threads_adapter: Any | None = None,
     preview_limiter: IpRateLimiter | None = None,
     download_limiter: IpRateLimiter | None = None,
 ) -> None:
@@ -507,6 +512,7 @@ def register_hosted_routes(
                 adapter,
                 temp_db,
                 settings,
+                threads_adapter=threads_adapter,
                 event_bus=store.event_bus,
                 rate_limiter=RateLimiter(settings.request_delay_min, settings.request_delay_max),
             )
@@ -523,6 +529,7 @@ def register_hosted_routes(
                     "error": _format_hosted_error(p.error),
                     "items": [
                         {
+                            "platform": item.platform,
                             "shortcode": item.shortcode,
                             "slide": item.slide,
                             "username": item.username,

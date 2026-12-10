@@ -1,6 +1,6 @@
 # ynk
 
-Local Instagram video downloader with a CLI and a local web UI.
+Local Instagram & Meta Threads video downloader with a CLI, local web UI, and browser extensions.
 
 Built by [github.com/1cbyc](https://github.com/1cbyc). Docs at [ynk.nsisong.com](https://ynk.nsisong.com).
 
@@ -8,15 +8,17 @@ Available on [PyPI (`ynk`)](https://pypi.org/project/ynk/), [PyPI (`ynk-cli`)](h
 
 ## What ynk does
 
-Give `ynk` an Instagram username, profile URL, or single post/reel URL and it downloads **only the videos**:
+Give `ynk` an Instagram or Meta Threads username, profile URL, or single post/reel URL and it downloads **only the videos**:
 
 | Source | Included by default | Needs login |
 |---|---|---|
-| Regular feed video posts | yes | no\* |
+| Regular Instagram feed video posts | yes | no\* |
 | Videos inside carousel (multi-slide) posts | yes | no\* |
-| Reels tab | yes | no\* |
+| Instagram Reels tab | yes | no\* |
 | IGTV / older long videos | yes (when exposed) | no\* |
-| Single post / reel URL | yes | no\* |
+| Single Instagram post / reel URL | yes | no\* |
+| Meta Threads video posts & carousels (`threads.com` / `threads.net`) | yes | no\* |
+| Meta Threads public profiles | yes | no\* |
 | Stories | `--stories` | **yes** |
 | Highlights | `--highlights` | **yes** |
 | Tagged posts | `--tagged` | no\* |
@@ -78,8 +80,13 @@ ynk get natgeo
 # Download a single reel or post
 ynk get https://www.instagram.com/reel/SHORTCODE/
 
-# Import your local browser Instagram session (recommended: no password needed, saved with 0600 permissions)
+# Download a Meta Threads video post or profile (threads.com or threads.net)
+ynk get https://www.threads.com/@username/post/CODE
+ynk get https://www.threads.net/@username --limit 10
+
+# Import your local browser Instagram or Threads session (recommended: no password needed, 0600 permissions)
 ynk login --from-browser auto
+ynk login --platform threads --from-browser auto
 
 # Or log in interactively with password + 2FA
 ynk login your_username
