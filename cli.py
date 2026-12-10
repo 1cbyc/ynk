@@ -31,6 +31,7 @@ from ynk.config import (
     get_db_path,
     get_session_file,
     get_threads_session_file,
+    get_youtube_session_file,
     load_settings,
     save_settings,
     setup_logging,
@@ -49,17 +50,19 @@ from ynk.core.browser_session import (
     BrowserSessionError,
     extract_instagram_cookies,
     extract_threads_cookies,
+    extract_youtube_cookies,
 )
 from ynk.core.downloader import DownloadEngine, RunSummary
 from ynk.core.events import EventBus, EventType, ProgressEvent
-from ynk.core.models import DownloadOptions, JobRecord, JobStatus, Target, VideoQuality
+from ynk.core.models import DownloadOptions, JobRecord, JobStatus, Platform, Target, VideoQuality
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
 from ynk.core.threads_adapter import ThreadsAdapter
+from ynk.core.youtube_adapter import YouTubeAdapter
 
 app = typer.Typer(
     name="ynk",
-    help="Local Instagram & Meta Threads video downloader (CLI + local web UI).",
+    help="Local Instagram, Meta Threads & YouTube video downloader (CLI + local web UI).",
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="View or update ynk settings.")
@@ -88,6 +91,16 @@ def _load_threads_adapter(settings: Settings) -> ThreadsAdapter:
     return adapter
 
 
+def _load_youtube_adapter(settings: Settings) -> YouTubeAdapter:
+    adapter = YouTubeAdapter()
+    if settings.active_youtube_session_user:
+        session_file = get_youtube_session_file(settings.active_youtube_session_user)
+        if session_file.exists():
+            with contextlib.suppress(AdapterError):
+                adapter.load_session(settings.active_youtube_session_user, session_file)
+    return adapter
+
+
 def _parse_date(raw: str | None) -> date | None:
     if raw is None:
         return None
@@ -112,6 +125,7 @@ def _run_download(targets: list[Target], options: DownloadOptions, raw_input: st
     settings = load_settings()
     adapter = _load_adapter(settings)
     threads_adapter = _load_threads_adapter(settings)
+    youtube_adapter = _load_youtube_adapter(settings)
     archive = Archive(get_db_path())
     bus = EventBus()
     limiter = RateLimiter(settings.request_delay_min, settings.request_delay_max)
@@ -120,6 +134,7 @@ def _run_download(targets: list[Target], options: DownloadOptions, raw_input: st
         archive,
         settings,
         threads_adapter=threads_adapter,
+        youtube_adapter=youtube_adapter,
         event_bus=bus,
         rate_limiter=limiter,
     )
@@ -270,7 +285,9 @@ def _summary_to_status(summary: RunSummary) -> JobStatus:
 def get(
     inputs: Annotated[
         list[str],
-        typer.Argument(help="Instagram or Meta Threads usernames, profile URLs, or post/reel URLs"),
+        typer.Argument(
+            help="Instagram, Meta Threads, or YouTube usernames, channels, playlists, or video URLs"
+        ),
     ],
     posts: Annotated[
         bool, typer.Option("--posts/--no-posts", help="Include feed video posts")
@@ -321,7 +338,7 @@ def get(
         bool, typer.Option("--dry-run", help="List videos without downloading")
     ] = False,
 ) -> None:
-    """Download videos from one or more Instagram or Meta Threads profiles or posts."""
+    """Download videos from one or more Instagram, Meta Threads, or YouTube targets."""
     raw = " ".join(inputs)
     try:
         targets = resolve_many(raw)
@@ -365,7 +382,7 @@ def login(
         typer.Option(
             "--platform",
             "-p",
-            help="Platform to authenticate: instagram (default) or threads",
+            help="Platform to authenticate: instagram (default), threads, or youtube",
         ),
     ] = "instagram",
     from_browser: Annotated[
@@ -384,14 +401,47 @@ def login(
         ),
     ] = None,
 ) -> None:
-    """Log in to Instagram or Meta Threads via browser session import or password (0600)."""
+    """Log in to Instagram, Meta Threads, or YouTube via browser cookies or password (0600)."""
     settings = load_settings()
     target_platform = platform.strip().lower()
-    if target_platform not in {"instagram", "threads"}:
-        console.print("[red]Invalid platform.[/red] Choose 'instagram' or 'threads'.")
+    if target_platform not in {"instagram", "threads", "youtube"}:
+        console.print("[red]Invalid platform.[/red] Choose 'instagram', 'threads', or 'youtube'.")
         raise typer.Exit(code=2)
 
     clean_hint = username.strip().lstrip("@").lower() if username else None
+
+    if target_platform == "youtube":
+        if from_browser is None and cookies is None:
+            console.print(
+                "[red]YouTube login uses browser cookies.[/red] "
+                "Run `ynk login --platform youtube --from-browser auto` or `--cookies <file>`."
+            )
+            raise typer.Exit(code=2)
+        yt_adapter = YouTubeAdapter()
+        try:
+            source, extracted = extract_youtube_cookies(
+                from_browser or "auto",
+                cookie_file=cookies,
+            )
+            resolved_user = yt_adapter.import_cookies(extracted, username=clean_hint)
+        except (
+            BrowserSessionError,
+            LoginRequiredError,
+            RateLimitError,
+            PrivateProfileError,
+            AdapterError,
+        ) as exc:
+            console.print(f"[red]YouTube session import failed:[/red] {exc}")
+            raise typer.Exit(code=3) from exc
+
+        settings.active_youtube_session_user = resolved_user
+        save_settings(settings)
+        session_file = get_youtube_session_file(resolved_user)
+        console.print(
+            f"[green]Logged in to YouTube as @{resolved_user}[/green] via {source}. "
+            f"Session saved to {session_file}"
+        )
+        return
 
     if target_platform == "threads":
         if from_browser is None and cookies is None:
@@ -493,15 +543,17 @@ def logout(
         typer.Option(
             "--platform",
             "-p",
-            help="Platform session to remove: instagram, threads, or all",
+            help="Platform session to remove: instagram, threads, youtube, or all",
         ),
     ] = "instagram",
 ) -> None:
     """Log out and delete the stored session file."""
     settings = load_settings()
     target_platform = platform.strip().lower()
-    if target_platform not in {"instagram", "threads", "all"}:
-        console.print("[red]Invalid platform.[/red] Choose 'instagram', 'threads', or 'all'.")
+    if target_platform not in {"instagram", "threads", "youtube", "all"}:
+        console.print(
+            "[red]Invalid platform.[/red] Choose 'instagram', 'threads', 'youtube', or 'all'."
+        )
         raise typer.Exit(code=2)
 
     removed = False
@@ -517,6 +569,12 @@ def logout(
         t_adapter.logout(t_session_file)
         settings.active_threads_session_user = None
         removed = True
+    if target_platform in {"youtube", "all"} and settings.active_youtube_session_user:
+        y_session_file = get_youtube_session_file(settings.active_youtube_session_user)
+        y_adapter = YouTubeAdapter()
+        y_adapter.logout(y_session_file)
+        settings.active_youtube_session_user = None
+        removed = True
 
     if not removed:
         console.print("Not logged in.")
@@ -527,9 +585,13 @@ def logout(
 
 @app.command()
 def whoami() -> None:
-    """Show the currently logged-in Instagram and Threads accounts."""
+    """Show the currently logged-in Instagram, Threads, and YouTube accounts."""
     settings = load_settings()
-    if not settings.active_session_user and not settings.active_threads_session_user:
+    if (
+        not settings.active_session_user
+        and not settings.active_threads_session_user
+        and not settings.active_youtube_session_user
+    ):
         console.print("Not logged in (anonymous mode).")
         return
     if settings.active_session_user:
@@ -552,27 +614,42 @@ def whoami() -> None:
         console.print(
             f"Threads: logged in as [bold]@{settings.active_threads_session_user}[/bold]"
         )
+    if settings.active_youtube_session_user:
+        y_session_file = get_youtube_session_file(settings.active_youtube_session_user)
+        if not y_session_file.exists():
+            console.print(
+                f"YouTube session for @{settings.active_youtube_session_user} is missing. "
+                "Run `ynk login --platform youtube --from-browser auto`."
+            )
+            raise typer.Exit(code=3)
+        console.print(
+            f"YouTube: logged in as [bold]@{settings.active_youtube_session_user}[/bold]"
+        )
 
 
 @app.command()
 def sync() -> None:
-    """Re-run every previously downloaded Instagram and Threads profile and fetch new videos."""
+    """Re-run every previously downloaded profile/channel and fetch only new videos."""
     archive = Archive(get_db_path())
     profile_targets = archive.list_downloaded_profile_targets()
     archive.close()
     if not profile_targets:
         console.print("No previously downloaded profiles found.")
         return
+
+    def _to_platform(raw_plat: str) -> Platform:
+        if raw_plat == "threads":
+            return "threads"
+        if raw_plat == "youtube":
+            return "youtube"
+        return "instagram"
+
     targets = [
-        Target(
-            kind="profile",
-            value=username,
-            platform="threads" if platform == "threads" else "instagram",
-        )
+        Target(kind="profile", value=username, platform=_to_platform(platform))
         for platform, username in profile_targets
     ]
     raw_names = [
-        f"threads:@{username}" if platform == "threads" else username
+        f"{platform}:@{username}" if platform in {"threads", "youtube"} else username
         for platform, username in profile_targets
     ]
     code = _run_download(targets, DownloadOptions(), " ".join(raw_names))

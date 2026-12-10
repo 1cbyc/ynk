@@ -23,6 +23,7 @@ class Settings(BaseModel):
     max_workers: int = Field(default=1, ge=1, le=2)
     active_session_user: str | None = None
     active_threads_session_user: str | None = None
+    active_youtube_session_user: str | None = None
 
     @field_validator("output_dir", mode="after")
     @classmethod
@@ -65,6 +66,11 @@ def get_session_file(username: str) -> Path:
 def get_threads_session_file(username: str) -> Path:
     clean = username.strip().lstrip("@").lower()
     return get_sessions_dir() / f"threads-session-{clean}.json"
+
+
+def get_youtube_session_file(username: str) -> Path:
+    clean = username.strip().lstrip("@").lower()
+    return get_sessions_dir() / f"youtube-session-{clean}.txt"
 
 
 def load_settings() -> Settings:

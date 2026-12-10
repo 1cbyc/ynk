@@ -92,7 +92,7 @@
   async function checkHealth() {
     try {
       const data = await apiFetch("/api/health");
-      statusBadge.textContent = `API online · v${data.version || "0.1.4"}`;
+      statusBadge.textContent = `API online · v${data.version || "0.1.5"}`;
       statusBadge.classList.add("is-ok");
     } catch {
       statusBadge.textContent = "API unreachable";
@@ -127,7 +127,9 @@
               item.post_url ||
               (item.platform === "threads"
                 ? `https://www.threads.com/t/${encodeURIComponent(item.shortcode)}`
-                : `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`);
+                : item.platform === "youtube"
+                  ? `https://www.youtube.com/watch?v=${encodeURIComponent(item.shortcode)}`
+                  : `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`);
             return `<div class="app-item-row">
               <div class="app-item-info">
                 <span class="mono">${escapeHtml(item.shortcode)}${item.slide ? `#${item.slide}` : ""}</span>
@@ -292,7 +294,7 @@
   previewBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
-      showError("Paste a public Instagram or Meta Threads URL or username.");
+      showError("Paste a public Instagram, Meta Threads, or YouTube URL or username.");
       return;
     }
     showError("");
@@ -340,7 +342,7 @@
   downloadBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
-      showError("Paste a public Instagram or Meta Threads URL or username.");
+      showError("Paste a public Instagram, Meta Threads, or YouTube URL or username.");
       return;
     }
     await startHostedDownload(inputs, null, downloadBtn);

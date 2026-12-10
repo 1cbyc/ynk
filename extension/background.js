@@ -508,6 +508,10 @@ async function setupContextMenu() {
       "https://threads.net/*",
       "https://www.threads.com/*",
       "https://threads.com/*",
+      "https://www.youtube.com/*",
+      "https://m.youtube.com/*",
+      "https://music.youtube.com/*",
+      "https://youtu.be/*",
     ],
   });
 }
@@ -535,7 +539,7 @@ if (chrome.contextMenus?.onClicked) {
     const candidate = info.linkUrl || info.pageUrl || tab?.url || "";
     const parsed = self.YnkTarget.parseSupportedUrl(candidate);
     if (!parsed) {
-      notifyUser("ynk", "Open an Instagram or Threads post, reel, or profile first.");
+      notifyUser("ynk", "Open an Instagram, Threads, or YouTube video, Short, or channel first.");
       return;
     }
     try {

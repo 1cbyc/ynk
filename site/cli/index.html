@@ -146,7 +146,7 @@ pip install -e ".[dev]"</code></pre>
 
       <section id="extensions" class="doc-section" data-tab-group>
         <h2>Browser Extensions (Firefox, Edge, Opera &amp; Chrome)</h2>
-        <p>Download Instagram and Meta Threads (<code>threads.com</code> / <code>threads.net</code>) videos, reels, and carousels directly from your browser toolbar or right-click menu. Every Manifest V3 package connects automatically to your local <code>ynk serve</code> instance for unlimited downloads, or falls back to Cloud mode (1 public video per request) with zero cookie access or telemetry.</p>
+        <p>Download Instagram, Meta Threads (<code>threads.com</code> / <code>threads.net</code>), and YouTube (<code>youtube.com</code> / <code>youtu.be</code>) videos, Shorts, reels, playlists, and carousels directly from your browser toolbar or right-click menu. Every Manifest V3 package connects automatically to your local <code>ynk serve</code> instance for unlimited downloads, or falls back to Cloud mode (1 public video per request) with zero cookie access or telemetry.</p>
         <div class="mode-tabs" role="tablist" aria-label="Browser extension setup">
           <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-tab-target="ext-firefox">Firefox, Zen, LibreWolf, Floorp &amp; Waterfox</button>
           <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab-target="ext-edge">Microsoft Edge &amp; Chrome</button>
@@ -158,7 +158,7 @@ pip install -e ".[dev]"</code></pre>
 python3 scripts/build_extensions.py
 
 # Open about:debugging#/runtime/this-firefox, click "Load Temporary Add-on...",
-# and select: dist/firefox-amo/ynk-firefox-extension-v0.1.4.xpi</code></pre>
+# and select: dist/firefox-amo/ynk-firefox-extension-v0.1.5.xpi</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-ext-firefox">Copy</button>
         </div>
 
@@ -168,7 +168,7 @@ python3 scripts/build_extensions.py
 
 # Build store packages (Chrome Web Store + Microsoft Edge Add-ons):
 python3 scripts/build_extensions.py
-# Outputs: dist/edge-addons/ynk-edge-extension-v0.1.4.zip &amp; dist/chrome-web-store/ynk-chrome-extension-v0.1.4.zip</code></pre>
+# Outputs: dist/edge-addons/ynk-edge-extension-v0.1.5.zip &amp; dist/chrome-web-store/ynk-chrome-extension-v0.1.5.zip</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-ext-edge">Copy</button>
         </div>
 
@@ -177,7 +177,7 @@ python3 scripts/build_extensions.py
 
 # Build the Opera Add-ons package:
 python3 scripts/build_extensions.py
-# Output: dist/opera-addons/ynk-opera-extension-v0.1.4.zip</code></pre>
+# Output: dist/opera-addons/ynk-opera-extension-v0.1.5.zip</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-ext-opera">Copy</button>
         </div>
       </section>
@@ -228,10 +228,11 @@ python3 scripts/build_extensions.py
             <tbody>
               <tr><td><code>ynk login --from-browser auto</code></td><td>Import your local browser Instagram session (<code>firefox</code>, <code>zen</code>, <code>librewolf</code>, <code>floorp</code>, <code>waterfox</code>, <code>edge</code>, <code>opera</code>, <code>opera_gx</code>, <code>chrome</code>, <code>brave</code>, <code>arc</code>, <code>safari</code>) with <code>0600</code> permissions</td></tr>
               <tr><td><code>ynk login --platform threads --from-browser auto</code></td><td>Import your local browser Meta Threads session (<code>threads.com</code> / <code>threads.net</code>) with <code>0600</code> permissions</td></tr>
+              <tr><td><code>ynk login --platform youtube --from-browser auto</code></td><td>Import your local browser YouTube cookies (for age-restricted or rate-limited videos) with <code>0600</code> permissions</td></tr>
               <tr><td><code>ynk login &lt;username&gt;</code></td><td>Interactive Instagram login with 2FA support; saves cookie file with <code>0600</code> permissions</td></tr>
-              <tr><td><code>ynk logout [--platform instagram|threads|all]</code></td><td>Remove the saved session file(s)</td></tr>
-              <tr><td><code>ynk whoami</code></td><td>Show the currently logged-in Instagram and Threads accounts</td></tr>
-              <tr><td><code>ynk sync</code></td><td>Re-run all previously downloaded Instagram and Threads profiles to fetch only new videos</td></tr>
+              <tr><td><code>ynk logout [--platform instagram|threads|youtube|all]</code></td><td>Remove the saved session file(s)</td></tr>
+              <tr><td><code>ynk whoami</code></td><td>Show the currently logged-in Instagram, Threads, and YouTube accounts</td></tr>
+              <tr><td><code>ynk sync</code></td><td>Re-run all previously downloaded Instagram, Threads, and YouTube profiles/channels to fetch only new videos</td></tr>
               <tr><td><code>ynk history</code></td><td>Show past download jobs (optional <code>--limit 20</code>)</td></tr>
               <tr><td><code>ynk serve</code></td><td>Start local web UI (<code>--port 8765</code>, <code>--host</code>, <code>--open</code>)</td></tr>
               <tr><td><code>ynk config</code></td><td>Inspect (<code>show</code>) or update (<code>set KEY VALUE</code>) settings</td></tr>

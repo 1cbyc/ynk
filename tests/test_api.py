@@ -149,6 +149,7 @@ def test_login_2fa_and_logout(tmp_path: Path) -> None:
             "logged_in": False,
             "username": None,
             "threads": {"logged_in": False, "username": None},
+            "youtube": {"logged_in": False, "username": None},
         }
 
         r1 = client.post(
@@ -168,6 +169,7 @@ def test_login_2fa_and_logout(tmp_path: Path) -> None:
             "logged_in": True,
             "username": "alice",
             "threads": {"logged_in": False, "username": None},
+            "youtube": {"logged_in": False, "username": None},
         }
 
         r3 = client.post("/api/logout", headers=headers)
@@ -176,6 +178,7 @@ def test_login_2fa_and_logout(tmp_path: Path) -> None:
             "logged_in": False,
             "username": None,
             "threads": {"logged_in": False, "username": None},
+            "youtube": {"logged_in": False, "username": None},
         }
     finally:
         client.app.state.job_manager.shutdown()  # type: ignore[attr-defined]
@@ -222,6 +225,7 @@ def test_browser_session_endpoints(tmp_path: Path) -> None:
             "logged_in": True,
             "username": "browseralice",
             "threads": {"logged_in": False, "username": None},
+            "youtube": {"logged_in": False, "username": None},
         }
 
         from ynk.core.browser_session import BrowserSessionError
@@ -336,6 +340,7 @@ def test_real_adapter_session_endpoint(tmp_path: Path) -> None:
             "logged_in": False,
             "username": None,
             "threads": {"logged_in": False, "username": None},
+            "youtube": {"logged_in": False, "username": None},
         }
     finally:
         app.state.job_manager.shutdown()

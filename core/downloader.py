@@ -36,6 +36,7 @@ from ynk.core.models import (
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.threads_adapter import ThreadsAdapter
 from ynk.core.transcoder import select_stream_url, transcode_media
+from ynk.core.youtube_adapter import YouTubeAdapter
 
 logger = logging.getLogger("ynk.downloader")
 
@@ -200,11 +201,13 @@ class DownloadEngine:
         settings: Settings,
         *,
         threads_adapter: Any | None = None,
+        youtube_adapter: Any | None = None,
         event_bus: EventBus | None = None,
         rate_limiter: RateLimiter | None = None,
     ) -> None:
         self.adapter = adapter
         self.threads_adapter: Any | None = threads_adapter
+        self.youtube_adapter: Any | None = youtube_adapter
         self.archive = archive
         self.settings = settings
         self.events = event_bus or EventBus()
@@ -218,6 +221,10 @@ class DownloadEngine:
             if self.threads_adapter is None:
                 self.threads_adapter = ThreadsAdapter()
             return self.threads_adapter
+        if platform == "youtube":
+            if self.youtube_adapter is None:
+                self.youtube_adapter = YouTubeAdapter()
+            return self.youtube_adapter
         return self.adapter
 
     def preview(self, targets: list[Target], options: DownloadOptions) -> list[TargetPreview]:
@@ -229,7 +236,7 @@ class DownloadEngine:
                 profile: ProfileInfo | None = None
                 if target.kind == "profile":
                     profile = active_adapter.get_profile(target.value)
-                    target_sources = {Source.THREADS} if target.platform == "threads" else sources
+                    target_sources = _sources_for_platform(target.platform, sources)
                     raw_items = list(
                         active_adapter.iter_profile_media(target.value, target_sources)
                     )
@@ -419,7 +426,7 @@ class DownloadEngine:
         options: DownloadOptions,
     ) -> Iterator[MediaItem]:
         active_adapter = self._adapter_for_platform(target.platform)
-        target_sources = {Source.THREADS} if target.platform == "threads" else sources
+        target_sources = _sources_for_platform(target.platform, sources)
 
         if target.kind == "profile" and not options.oldest_first:
             seen: set[tuple[str, int]] = set()
@@ -482,6 +489,19 @@ class DownloadEngine:
 
             try:
                 active_adapter = self._adapter_for_platform(item.platform)
+                if hasattr(active_adapter, "download_media"):
+                    written = active_adapter.download_media(
+                        item,
+                        dest,
+                        quality=quality,
+                        on_progress=_on_progress,
+                        cancel_event=cancel_event or ctrl.cancel_event,
+                    )
+                    if not self._check_continue(ctrl, cancel_event):
+                        if dest.exists():
+                            dest.unlink()
+                        return 0
+                    return int(written)
                 written = active_adapter.download_stream(
                     stream_url,
                     part_path,
@@ -524,6 +544,14 @@ class DownloadEngine:
 
     def _emit(self, event_type: EventType, job_id: str | None, **data: Any) -> None:
         self.events.emit(ProgressEvent(type=event_type, job_id=job_id, data=data))
+
+
+def _sources_for_platform(platform: str, sources: set[Source]) -> set[Source]:
+    if platform == "threads":
+        return {Source.THREADS}
+    if platform == "youtube":
+        return {Source.YOUTUBE}
+    return sources
 
 
 def _write_metadata_sidecar(item: MediaItem, video_path: Path) -> None:

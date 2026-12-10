@@ -18,7 +18,9 @@ from ynk.core.adapter import AdapterError
 
 INSTAGRAM_DOMAIN = "instagram.com"
 THREADS_DOMAINS = ("threads.com", "threads.net")
+YOUTUBE_DOMAINS = ("youtube.com", "google.com")
 REQUIRED_COOKIES = ("sessionid", "csrftoken")
+YOUTUBE_ANY_COOKIES = ("SAPISID", "SID", "LOGIN_INFO", "__Secure-3PAPISID")
 
 
 class BrowserSessionError(AdapterError):
@@ -293,11 +295,13 @@ def _read_gecko_cookies_native(
     browser_id: str,
     platform: str | None = None,
     domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
+    validator: Callable[[dict[str, str]], bool] | None = None,
 ) -> dict[str, str]:
+    check = validator or _has_session_cookies
     for sqlite_path in _find_gecko_cookie_files(browser_id, platform):
         with contextlib.suppress(OSError, sqlite3.Error):
             cookies = _read_firefox_sqlite(sqlite_path, domains=domains)
-            if _has_session_cookies(cookies):
+            if check(cookies):
                 return cookies
     return {}
 
@@ -340,6 +344,10 @@ def _has_session_cookies(cookies: dict[str, str]) -> bool:
     return all(bool(cookies.get(key)) for key in REQUIRED_COOKIES)
 
 
+def _has_youtube_session_cookies(cookies: dict[str, str]) -> bool:
+    return any(bool(cookies.get(key)) for key in YOUTUBE_ANY_COOKIES)
+
+
 def _load_browser_cookie3() -> Any | None:
     try:
         return importlib.import_module("browser_cookie3")
@@ -353,7 +361,9 @@ def _extract_from_single_browser(
     domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
     service_label: str = "Instagram",
     site_hint: str = "instagram.com",
+    validator: Callable[[dict[str, str]], bool] | None = None,
 ) -> dict[str, str]:
+    check = validator or _has_session_cookies
     spec = BROWSER_BY_ID.get(browser_id)
     if spec is None:
         supported = ", ".join(SUPPORTED_BROWSERS)
@@ -369,14 +379,18 @@ def _extract_from_single_browser(
                 try:
                     jar = loader(domain_name=domain)
                     cookies = _cookies_from_jar(jar, domains=domains)
-                    if _has_session_cookies(cookies):
+                    if check(cookies):
                         return cookies
                 except Exception as exc:
                     bc3_error = exc
 
     if browser_id in GECKO_BROWSERS:
-        native_cookies = _read_gecko_cookies_native(browser_id, domains=domains)
-        if _has_session_cookies(native_cookies):
+        native_cookies = _read_gecko_cookies_native(
+            browser_id,
+            domains=domains,
+            validator=check,
+        )
+        if check(native_cookies):
             return native_cookies
 
     if bc3 is None and browser_id not in GECKO_BROWSERS:
@@ -415,7 +429,10 @@ def _extract_cookies_for_service(
     domains: tuple[str, ...] = (INSTAGRAM_DOMAIN,),
     service_label: str = "Instagram",
     site_hint: str = "instagram.com",
+    cookie_hint: str = "`sessionid` and `csrftoken`",
+    validator: Callable[[dict[str, str]], bool] | None = None,
 ) -> tuple[str, dict[str, str]]:
+    check = validator or _has_session_cookies
     if cookie_file is not None:
         resolved = cookie_file.expanduser()
         if not resolved.exists() or not resolved.is_file():
@@ -427,9 +444,9 @@ def _extract_cookies_for_service(
         else:
             cookies = parse_netscape_cookies(resolved, domains=domains)
             source = "cookies-file"
-        if not _has_session_cookies(cookies):
+        if not check(cookies):
             raise BrowserSessionError(
-                f"No logged-in {service_label} session cookies (`sessionid` and `csrftoken`) "
+                f"No logged-in {service_label} session cookies ({cookie_hint}) "
                 f"found in {resolved.name}."
             )
         return source, cookies
@@ -448,8 +465,9 @@ def _extract_cookies_for_service(
                     domains=domains,
                     service_label=service_label,
                     site_hint=site_hint,
+                    validator=check,
                 )
-                if _has_session_cookies(cookies):
+                if check(cookies):
                     return browser_id, cookies
             except BrowserSessionError as exc:
                 last_error = exc
@@ -467,6 +485,7 @@ def _extract_cookies_for_service(
         domains=domains,
         service_label=service_label,
         site_hint=site_hint,
+        validator=check,
     )
     return clean_browser, cookies
 
@@ -496,4 +515,20 @@ def extract_threads_cookies(
         domains=THREADS_DOMAINS,
         service_label="Threads",
         site_hint="threads.com",
+    )
+
+
+def extract_youtube_cookies(
+    browser: str = "auto",
+    *,
+    cookie_file: Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    return _extract_cookies_for_service(
+        browser,
+        cookie_file=cookie_file,
+        domains=YOUTUBE_DOMAINS,
+        service_label="YouTube",
+        site_hint="youtube.com",
+        cookie_hint="`SAPISID` / `SID` / `LOGIN_INFO`",
+        validator=_has_youtube_session_cookies,
     )

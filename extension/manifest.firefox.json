@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "ynk - Instagram & Threads Video Downloader",
+  "name": "ynk - Instagram, Threads & YouTube Video Downloader",
   "short_name": "ynk",
-  "version": "0.1.4",
-  "description": "Download public Instagram & Meta Threads videos, reels, and carousels using your local ynk server or cloud mode.",
+  "version": "0.1.5",
+  "description": "Download public Instagram, Meta Threads & YouTube videos, reels, Shorts, and carousels using your local ynk server or cloud mode.",
   "homepage_url": "https://ynk.nsisong.com",
   "browser_specific_settings": {
     "gecko": {
@@ -26,7 +26,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "ynk - Download Instagram & Threads videos",
+    "default_title": "ynk - Download Instagram, Threads & YouTube videos",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -48,7 +48,11 @@
         "https://www.threads.net/*",
         "https://threads.net/*",
         "https://www.threads.com/*",
-        "https://threads.com/*"
+        "https://threads.com/*",
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://music.youtube.com/*",
+        "https://youtu.be/*"
       ],
       "js": [
         "lib/target.js",
@@ -71,6 +75,10 @@
     "https://threads.net/*",
     "https://www.threads.com/*",
     "https://threads.com/*",
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://music.youtube.com/*",
+    "https://youtu.be/*",
     "http://127.0.0.1/*",
     "http://localhost/*",
     "https://ynk-api.nsisong.com/*"

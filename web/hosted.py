@@ -96,7 +96,12 @@ def _format_hosted_error(raw_error: str | None) -> str | None:
     if not raw_error:
         return None
     lower = raw_error.lower()
-    service = "Threads" if "threads" in lower else "Instagram"
+    if "youtube" in lower:
+        service = "YouTube"
+    elif "threads" in lower:
+        service = "Threads"
+    else:
+        service = "Instagram"
     if "ynk login" in lower or "requires login" in lower or "401" in lower:
         return (
             f"{service} blocked anonymous access from the hosted server IP (login required). "
@@ -154,10 +159,12 @@ class HostedJobStore:
         temp_root: Path,
         *,
         threads_adapter: Any | None = None,
+        youtube_adapter: Any | None = None,
         ttl_seconds: int = JOB_TTL_SECONDS,
     ) -> None:
         self._adapter = adapter
         self._threads_adapter = threads_adapter
+        self._youtube_adapter = youtube_adapter
         self._settings = settings
         self._temp_root = temp_root
         self._temp_root.mkdir(parents=True, exist_ok=True)
@@ -418,6 +425,7 @@ class HostedJobStore:
                 ephemeral_archive,
                 ephemeral_settings,
                 threads_adapter=self._threads_adapter,
+                youtube_adapter=self._youtube_adapter,
                 event_bus=self._bus,
                 rate_limiter=limiter,
             )
@@ -472,6 +480,7 @@ def register_hosted_routes(
     adapter: InstagramAdapter,
     settings: Settings,
     threads_adapter: Any | None = None,
+    youtube_adapter: Any | None = None,
     preview_limiter: IpRateLimiter | None = None,
     download_limiter: IpRateLimiter | None = None,
 ) -> None:
@@ -513,6 +522,7 @@ def register_hosted_routes(
                 temp_db,
                 settings,
                 threads_adapter=threads_adapter,
+                youtube_adapter=youtube_adapter,
                 event_bus=store.event_bus,
                 rate_limiter=RateLimiter(settings.request_delay_min, settings.request_delay_max),
             )

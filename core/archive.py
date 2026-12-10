@@ -194,7 +194,11 @@ class Archive:
             rows = self._conn.execute(
                 """
                 SELECT DISTINCT
-                    CASE WHEN source = 'threads' THEN 'threads' ELSE 'instagram' END AS platform,
+                    CASE
+                        WHEN source = 'threads' THEN 'threads'
+                        WHEN source = 'youtube' THEN 'youtube'
+                        ELSE 'instagram'
+                    END AS platform,
                     username
                 FROM items
                 WHERE status = ?

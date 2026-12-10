@@ -200,8 +200,119 @@
     return null;
   }
 
+  const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  const YOUTUBE_PLAYLIST_ID_RE = /^[A-Za-z0-9_-]{10,64}$/;
+  const YOUTUBE_CHANNEL_ID_RE = /^UC[A-Za-z0-9_-]{20,32}$/;
+  const YOUTUBE_HANDLE_RE = /^[A-Za-z0-9._-]{2,64}$/;
+  const YOUTUBE_VIDEO_PREFIXES = new Set(["shorts", "embed", "live", "v"]);
+  const YOUTUBE_CHANNEL_TABS = new Set(["videos", "shorts", "streams", "featured", "playlists", "releases"]);
+
+  function parseYouTubeUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return null;
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return null;
+    }
+
+    const host = parsed.hostname.toLowerCase().replace(/^(www\.|m\.|music\.)/, "");
+    if (host !== "youtube.com" && host !== "youtu.be") {
+      return null;
+    }
+
+    const segments = parsed.pathname.split("/").filter(Boolean);
+
+    if (host === "youtu.be") {
+      const id = segments[0];
+      if (!id || !YOUTUBE_VIDEO_ID_RE.test(id)) return null;
+      return {
+        platform: "youtube",
+        kind: "post",
+        value: id,
+        input: `https://www.youtube.com/watch?v=${id}`,
+        label: `YouTube ${id}`,
+        buttonLabel: "Download video",
+      };
+    }
+
+    if (!segments.length) return null;
+    const first = segments[0].toLowerCase();
+
+    if (first === "watch") {
+      const id = parsed.searchParams.get("v");
+      if (!id || !YOUTUBE_VIDEO_ID_RE.test(id)) return null;
+      return {
+        platform: "youtube",
+        kind: "post",
+        value: id,
+        input: `https://www.youtube.com/watch?v=${id}`,
+        label: `YouTube ${id}`,
+        buttonLabel: "Download video",
+      };
+    }
+
+    if (first === "playlist") {
+      const listId = parsed.searchParams.get("list");
+      if (!listId || !YOUTUBE_PLAYLIST_ID_RE.test(listId)) return null;
+      return {
+        platform: "youtube",
+        kind: "profile",
+        value: `playlist:${listId}`,
+        input: `https://www.youtube.com/playlist?list=${listId}`,
+        label: `Playlist ${listId}`,
+        buttonLabel: "Download playlist",
+      };
+    }
+
+    if (YOUTUBE_VIDEO_PREFIXES.has(first)) {
+      const id = segments[1];
+      if (!id || !YOUTUBE_VIDEO_ID_RE.test(id)) return null;
+      const isShort = first === "shorts";
+      return {
+        platform: "youtube",
+        kind: "post",
+        value: id,
+        input: isShort
+          ? `https://www.youtube.com/shorts/${id}`
+          : `https://www.youtube.com/watch?v=${id}`,
+        label: isShort ? `Short ${id}` : `YouTube ${id}`,
+        buttonLabel: isShort ? "Download Short" : "Download video",
+      };
+    }
+
+    if (first === "channel" && segments[1] && YOUTUBE_CHANNEL_ID_RE.test(segments[1])) {
+      return {
+        platform: "youtube",
+        kind: "profile",
+        value: `channel/${segments[1]}`,
+        input: `https://www.youtube.com/channel/${segments[1]}`,
+        label: `Channel ${segments[1]}`,
+        buttonLabel: "Download channel",
+      };
+    }
+
+    if (segments[0].startsWith("@")) {
+      const handle = segments[0].slice(1);
+      const sub = (segments[1] || "").toLowerCase();
+      if (YOUTUBE_HANDLE_RE.test(handle) && (!sub || YOUTUBE_CHANNEL_TABS.has(sub))) {
+        const clean = handle.toLowerCase();
+        return {
+          platform: "youtube",
+          kind: "profile",
+          value: clean,
+          input: `https://www.youtube.com/@${clean}`,
+          label: `YouTube @${clean}`,
+          buttonLabel: `Download @${clean}`,
+        };
+      }
+    }
+
+    return null;
+  }
+
   function parseSupportedUrl(rawUrl) {
-    return parseInstagramUrl(rawUrl) || parseThreadsUrl(rawUrl);
+    return parseInstagramUrl(rawUrl) || parseThreadsUrl(rawUrl) || parseYouTubeUrl(rawUrl);
   }
 
   function formatBytes(bytes) {
@@ -221,6 +332,7 @@
     isValidUsername,
     parseInstagramUrl,
     parseThreadsUrl,
+    parseYouTubeUrl,
     parseSupportedUrl,
     formatBytes,
   };

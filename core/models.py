@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Platform = Literal["instagram", "threads"]
+Platform = Literal["instagram", "threads", "youtube"]
 
 
 class Source(str, Enum):
@@ -17,6 +17,7 @@ class Source(str, Enum):
     HIGHLIGHTS = "highlights"
     TAGGED = "tagged"
     THREADS = "threads"
+    YOUTUBE = "youtube"
 
 
 class VideoQuality(str, Enum):

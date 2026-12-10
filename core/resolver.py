@@ -1,17 +1,37 @@
-"""Instagram and Meta Threads input resolver for ynk. Built by github.com/1cbyc."""
+"""Instagram, Meta Threads, and YouTube input resolver for ynk. Built by github.com/1cbyc."""
 
 from __future__ import annotations
 
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from ynk.core.models import Target
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
+_YOUTUBE_HANDLE_RE = re.compile(r"^[A-Za-z0-9._-]{2,64}$")
+_YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
+_YOUTUBE_CHANNEL_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{20,32}$")
 _SHORTCODE_RE = re.compile(r"^[A-Za-z0-9_-]{5,64}$")
 _POST_PREFIXES = {"p", "reel", "reels", "tv"}
 _THREADS_POST_PREFIXES = {"t", "post"}
 _THREADS_PROFILE_TABS = {"media", "replies", "reposts"}
+_YOUTUBE_VIDEO_PREFIXES = {"shorts", "embed", "live", "v"}
+_YOUTUBE_CHANNEL_TABS = {"videos", "shorts", "streams", "featured", "playlists", "releases"}
+_YOUTUBE_RESERVED_PATHS = {
+    "results",
+    "feed",
+    "gaming",
+    "premium",
+    "account",
+    "about",
+    "howyoutubeworks",
+    "creators",
+    "ads",
+    "t",
+    "logout",
+    "signin",
+}
 _RESERVED_PATHS = {
     "explore",
     "accounts",
@@ -56,6 +76,14 @@ _THREADS_HOSTS = {
     "www.threads.com",
     "m.threads.com",
 }
+_YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+    "www.youtu.be",
+}
 _SCHEMELESS_PREFIXES = (
     "instagram.com/",
     "www.instagram.com/",
@@ -68,6 +96,12 @@ _SCHEMELESS_PREFIXES = (
     "threads.com/",
     "www.threads.com/",
     "m.threads.com/",
+    "youtube.com/",
+    "www.youtube.com/",
+    "m.youtube.com/",
+    "music.youtube.com/",
+    "youtu.be/",
+    "www.youtu.be/",
 )
 
 
@@ -83,6 +117,10 @@ def resolve_one(raw: str) -> Target:
     lower = text.lower()
     if lower.startswith("threads:"):
         return _resolve_threads_shorthand(text[len("threads:") :], raw)
+    if lower.startswith("youtube:"):
+        return _resolve_youtube_shorthand(text[len("youtube:") :], raw)
+    if lower.startswith("yt:"):
+        return _resolve_youtube_shorthand(text[len("yt:") :], raw)
 
     if "://" in text or lower.startswith(_SCHEMELESS_PREFIXES):
         return _resolve_url(text)
@@ -92,7 +130,7 @@ def resolve_one(raw: str) -> Target:
 
     candidate = text.lstrip("@").strip("/")
     if "/" in candidate:
-        raise ResolveError(f"Invalid Instagram or Threads target: {raw!r}")
+        raise ResolveError(f"Invalid Instagram, Threads, or YouTube target: {raw!r}")
 
     if not _is_valid_username(candidate):
         raise ResolveError(f"Invalid Instagram username: {raw!r}")
@@ -127,6 +165,29 @@ def _resolve_threads_shorthand(body: str, raw: str) -> Target:
     return Target(kind="profile", value=username.lower(), platform="threads")
 
 
+def _resolve_youtube_shorthand(body: str, raw: str) -> Target:
+    cleaned = body.strip()
+    if not cleaned:
+        raise ResolveError(f"Empty YouTube target: {raw!r}")
+    if cleaned.lower().startswith("playlist:"):
+        pid = cleaned[len("playlist:") :].strip()
+        if not _YOUTUBE_PLAYLIST_ID_RE.match(pid):
+            raise ResolveError(f"Invalid YouTube playlist ID: {raw!r}")
+        return Target(kind="profile", value=f"playlist:{pid}", platform="youtube")
+    if cleaned.startswith("@"):
+        handle = cleaned.lstrip("@")
+        if not _YOUTUBE_HANDLE_RE.match(handle):
+            raise ResolveError(f"Invalid YouTube handle: {raw!r}")
+        return Target(kind="profile", value=handle.lower(), platform="youtube")
+    if _YOUTUBE_VIDEO_ID_RE.match(cleaned):
+        return Target(kind="post", value=cleaned, platform="youtube")
+    if "/" in cleaned:
+        return _resolve_youtube_url_parts("youtube.com", f"/{cleaned.lstrip('/')}", "", raw)
+    if _YOUTUBE_HANDLE_RE.match(cleaned):
+        return Target(kind="profile", value=cleaned.lower(), platform="youtube")
+    raise ResolveError(f"Invalid YouTube target: {raw!r}")
+
+
 def _resolve_url(raw: str) -> Target:
     normalized = raw if "://" in raw else f"https://{raw}"
     parsed = urlparse(normalized)
@@ -135,7 +196,63 @@ def _resolve_url(raw: str) -> Target:
         return _resolve_instagram_path(parsed.path, raw)
     if host in _THREADS_HOSTS:
         return _resolve_threads_path(parsed.path, raw)
-    raise ResolveError(f"Not an Instagram or Threads URL: {raw!r}")
+    if host in _YOUTUBE_HOSTS:
+        return _resolve_youtube_url_parts(host, parsed.path, parsed.query, raw)
+    raise ResolveError(f"Not an Instagram, Threads, or YouTube URL: {raw!r}")
+
+
+def _resolve_youtube_url_parts(host: str, path: str, query: str, raw: str) -> Target:
+    segments = [seg for seg in path.split("/") if seg]
+    params = parse_qs(query)
+
+    if host in {"youtu.be", "www.youtu.be"}:
+        if not segments or not _YOUTUBE_VIDEO_ID_RE.match(segments[0]):
+            raise ResolveError(f"Invalid youtu.be video URL: {raw!r}")
+        return Target(kind="post", value=segments[0], platform="youtube")
+
+    if not segments:
+        raise ResolveError(f"YouTube URL has no video, playlist, or channel path: {raw!r}")
+
+    first = segments[0].lower()
+    if first == "watch":
+        video_ids = params.get("v")
+        if video_ids and _YOUTUBE_VIDEO_ID_RE.match(video_ids[0]):
+            return Target(kind="post", value=video_ids[0], platform="youtube")
+        raise ResolveError(f"Invalid YouTube watch URL (missing v= ID): {raw!r}")
+
+    if first == "playlist":
+        list_ids = params.get("list")
+        if list_ids and _YOUTUBE_PLAYLIST_ID_RE.match(list_ids[0]):
+            return Target(kind="profile", value=f"playlist:{list_ids[0]}", platform="youtube")
+        raise ResolveError(f"Invalid YouTube playlist URL (missing list= ID): {raw!r}")
+
+    if first in _YOUTUBE_VIDEO_PREFIXES:
+        if len(segments) >= 2 and _YOUTUBE_VIDEO_ID_RE.match(segments[1]):
+            return Target(kind="post", value=segments[1], platform="youtube")
+        raise ResolveError(f"Invalid YouTube video ID in URL: {raw!r}")
+
+    if first == "channel":
+        if len(segments) >= 2 and _YOUTUBE_CHANNEL_ID_RE.match(segments[1]):
+            return Target(kind="profile", value=f"channel/{segments[1]}", platform="youtube")
+        raise ResolveError(f"Invalid YouTube channel ID in URL: {raw!r}")
+
+    if first in {"c", "user"}:
+        if len(segments) >= 2 and _YOUTUBE_HANDLE_RE.match(segments[1]):
+            return Target(kind="profile", value=f"{first}/{segments[1]}", platform="youtube")
+        raise ResolveError(f"Invalid YouTube channel path: {raw!r}")
+
+    if segments[0].startswith("@"):
+        handle = segments[0].lstrip("@")
+        if not _YOUTUBE_HANDLE_RE.match(handle):
+            raise ResolveError(f"Invalid YouTube channel handle: {raw!r}")
+        if len(segments) >= 2 and segments[1].lower() not in _YOUTUBE_CHANNEL_TABS:
+            raise ResolveError(f"Unsupported YouTube channel tab: {raw!r}")
+        return Target(kind="profile", value=handle.lower(), platform="youtube")
+
+    if first in _YOUTUBE_RESERVED_PATHS:
+        raise ResolveError(f"Unsupported YouTube path: {raw!r}")
+
+    raise ResolveError(f"Unsupported YouTube URL: {raw!r}")
 
 
 def _resolve_instagram_path(path: str, raw: str) -> Target:

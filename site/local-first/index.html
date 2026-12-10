@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Local-First &amp; Security | ynk</title>
-  <meta name="description" content="How ynk stores Instagram and Meta Threads sessions safely, protects the local web API, deduplicates with SQLite, and handles rate limits." />
+  <meta name="description" content="How ynk stores Instagram, Meta Threads, and YouTube sessions safely, protects the local web API, deduplicates with SQLite, and handles rate limits." />
   <link rel="canonical" href="https://ynk.nsisong.com/local-first/" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M9 24h14' stroke='%23E1306C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/style.css" />
@@ -167,15 +167,15 @@
       <section id="troubleshooting" class="doc-section">
         <h2>Rate limits &amp; troubleshooting</h2>
         <h3>HTTP 429 / "Please wait a few minutes"</h3>
-        <p>Instagram and Meta Threads throttle anonymous and rapid requests. <code>ynk</code> automatically pauses the job and marks it <code>blocked</code>. Wait a few minutes, sign in with <code>ynk login --from-browser auto</code> (or <code>--platform threads</code>), or increase <code>request_delay_min</code> and <code>request_delay_max</code>.</p>
+        <p>Instagram, Meta Threads, and YouTube throttle anonymous and rapid requests. <code>ynk</code> automatically pauses the job and marks it <code>blocked</code>. Wait a few minutes, sign in with <code>ynk login --from-browser auto</code> (or <code>--platform threads</code> / <code>--platform youtube</code>), or increase <code>request_delay_min</code> and <code>request_delay_max</code>.</p>
 
         <h3>"Login required" or private profiles</h3>
-        <p>Stories, Highlights, some Reels tabs, and private Instagram or Threads profiles you follow require an authenticated session. Run <code>ynk login --from-browser auto</code> (or <code>ynk login --platform threads --from-browser auto</code>).</p>
+        <p>Stories, Highlights, age-restricted YouTube videos, and private profiles you follow require an authenticated session. Run <code>ynk login --from-browser auto</code> (with optional <code>--platform threads</code> or <code>--platform youtube</code>).</p>
 
         <h3>Upstream API changes</h3>
-        <p>Instagram access is isolated inside <code>core/adapter.py</code> and Meta Threads access is isolated inside <code>core/threads_adapter.py</code>. Updating Instaloader or <code>ynk</code> resolves upstream changes:</p>
+        <p>Platform access is isolated cleanly across <code>core/adapter.py</code> (Instagram), <code>core/threads_adapter.py</code> (Meta Threads), and <code>core/youtube_adapter.py</code> (YouTube). Updating <code>instaloader</code> and <code>yt-dlp</code> usually resolves upstream changes:</p>
         <div class="code-block">
-          <pre><code id="cmd-upgrade">pip install -U instaloader</code></pre>
+          <pre><code id="cmd-upgrade">pip install -U instaloader yt-dlp</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-upgrade">Copy</button>
         </div>
       </section>
