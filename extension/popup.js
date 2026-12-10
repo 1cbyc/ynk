@@ -6,7 +6,7 @@ const TERMINAL_STATUSES = new Set(["completed", "partial", "failed", "cancelled"
 const MODE_HINTS = {
   auto: "Uses your local ynk server when running, otherwise downloads through Cloud mode.",
   local: "Talks only to your local ynk server (ynk serve). Keeps videos in your local archive.",
-  cloud: "Downloads 1 public video per request to Chrome Downloads without a local server. Run ynk locally for unlimited batch downloads.",
+  cloud: "Downloads 1 public video per request to your browser Downloads without a local server. Run ynk locally for unlimited batch downloads.",
 };
 
 const uiState = {
@@ -17,13 +17,11 @@ const uiState = {
   selectedMode: "auto",
 };
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+function createEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = String(text);
+  return el;
 }
 
 function sendMsg(payload) {
@@ -122,16 +120,15 @@ function renderJobs() {
   clearBtn.classList.toggle("hidden", finishedCount === 0);
 
   if (!jobs.length) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <strong>No downloads yet</strong>
-        <div>Pick a reel, post, or profile in the Download tab.</div>
-      </div>
-    `;
+    container.replaceChildren();
+    const empty = createEl("div", "empty-state");
+    empty.appendChild(createEl("strong", "", "No downloads yet"));
+    empty.appendChild(createEl("div", "", "Pick a reel, post, or profile in the Download tab."));
+    container.appendChild(empty);
     return;
   }
 
-  container.innerHTML = "";
+  container.replaceChildren();
   for (const job of jobs) {
     const total = job.found || 0;
     const done = (job.downloaded || 0) + (job.skipped || 0) + (job.failed || 0);
@@ -142,46 +139,84 @@ function renderJobs() {
           ? Math.min(100, Math.round((done / total) * 100))
           : 0;
 
-    const actions = [];
+    const actionButtons = [];
+    const makeActionBtn = (label, dataset) => {
+      const btn = createEl("button", "btn btn-sm", label);
+      btn.type = "button";
+      for (const [k, v] of Object.entries(dataset)) {
+        btn.dataset[k] = v;
+      }
+      return btn;
+    };
+
     if (job.status === "pending" || job.status === "running") {
       if (job.backend === "local") {
-        actions.push(`<button type="button" class="btn btn-sm" data-job-action="pause" data-id="${escapeHtml(job.id)}" data-backend="${escapeHtml(job.backend)}">Pause</button>`);
+        actionButtons.push(
+          makeActionBtn("Pause", { jobAction: "pause", id: job.id, backend: job.backend })
+        );
       }
-      actions.push(`<button type="button" class="btn btn-sm" data-job-action="cancel" data-id="${escapeHtml(job.id)}" data-backend="${escapeHtml(job.backend)}">Cancel</button>`);
+      actionButtons.push(
+        makeActionBtn("Cancel", { jobAction: "cancel", id: job.id, backend: job.backend })
+      );
     } else if (job.status === "paused" && job.backend === "local") {
-      actions.push(`<button type="button" class="btn btn-sm" data-job-action="resume" data-id="${escapeHtml(job.id)}" data-backend="local">Resume</button>`);
-      actions.push(`<button type="button" class="btn btn-sm" data-job-action="cancel" data-id="${escapeHtml(job.id)}" data-backend="local">Cancel</button>`);
+      actionButtons.push(
+        makeActionBtn("Resume", { jobAction: "resume", id: job.id, backend: "local" }),
+        makeActionBtn("Cancel", { jobAction: "cancel", id: job.id, backend: "local" })
+      );
     } else if (job.backend === "cloud" && Array.isArray(job.files) && job.files.length > 0) {
       const isMp3 = job.files.length === 1 && String(job.files[0].name || "").endsWith(".mp3");
-      const label = job.files.length > 1 ? `Save ZIP (${job.files.length})` : isMp3 ? "Save MP3" : "Save MP4";
-      actions.push(`<button type="button" class="btn btn-sm" data-cloud-save="${escapeHtml(job.id)}">${label}</button>`);
+      const label =
+        job.files.length > 1 ? `Save ZIP (${job.files.length})` : isMp3 ? "Save MP3" : "Save MP4";
+      actionButtons.push(makeActionBtn(label, { cloudSave: job.id }));
     } else if (job.backend === "local" && uiState.status?.local?.ok) {
-      actions.push(`<button type="button" class="btn btn-sm" data-open-local-folder="1">Open folder</button>`);
+      actionButtons.push(makeActionBtn("Open folder", { openLocalFolder: "1" }));
     }
 
-    const errText = job.blocked_message || job.error;
-    const errHtml = errText
-      ? `<div class="alert ${job.status === "blocked" ? "alert-warn" : "alert-error"}" style="margin-top:6px">${escapeHtml(errText)}</div>`
-      : "";
+    const card = createEl("article", "job-card");
+    const head = createEl("div", "job-head");
+    const titleWrap = createEl("div", "job-title");
+    const inputSpan = createEl("span", "job-input", job.input || "");
+    inputSpan.title = job.input || "";
+    titleWrap.append(
+      inputSpan,
+      createEl("span", "pill pill-muted", job.backend === "local" ? "Local" : "Cloud")
+    );
+    head.append(titleWrap, createEl("span", statusPillClass(job.status), job.status || ""));
 
-    const card = document.createElement("article");
-    card.className = "job-card";
-    card.innerHTML = `
-      <div class="job-head">
-        <div class="job-title">
-          <span class="job-input" title="${escapeHtml(job.input)}">${escapeHtml(job.input)}</span>
-          <span class="pill pill-muted">${job.backend === "local" ? "Local" : "Cloud"}</span>
-        </div>
-        <span class="${statusPillClass(job.status)}">${escapeHtml(job.status)}</span>
-      </div>
-      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
-      <div class="job-meta">
-        <span>Found ${total} · Downloaded ${job.downloaded || 0} · Failed ${job.failed || 0}</span>
-        <span>${window.YnkTarget.formatBytes(job.total_bytes || 0)}</span>
-      </div>
-      ${errHtml}
-      ${actions.length ? `<div class="job-actions">${actions.join("")}</div>` : ""}
-    `;
+    const track = createEl("div", "progress-track");
+    const fill = createEl("div", "progress-fill");
+    fill.style.width = `${pct}%`;
+    track.appendChild(fill);
+
+    const meta = createEl("div", "job-meta");
+    meta.append(
+      createEl(
+        "span",
+        "",
+        `Found ${total} · Downloaded ${job.downloaded || 0} · Failed ${job.failed || 0}`
+      ),
+      createEl("span", "", window.YnkTarget.formatBytes(job.total_bytes || 0))
+    );
+
+    card.append(head, track, meta);
+
+    const errText = job.blocked_message || job.error;
+    if (errText) {
+      const errEl = createEl(
+        "div",
+        `alert ${job.status === "blocked" ? "alert-warn" : "alert-error"}`,
+        errText
+      );
+      errEl.style.marginTop = "6px";
+      card.appendChild(errEl);
+    }
+
+    if (actionButtons.length) {
+      const actionsRow = createEl("div", "job-actions");
+      actionsRow.append(...actionButtons);
+      card.appendChild(actionsRow);
+    }
+
     container.appendChild(card);
   }
 }
@@ -293,20 +328,28 @@ document.getElementById("btn-preview").addEventListener("click", async () => {
     const title = document.getElementById("preview-title");
     const targets = res.targets || [];
     title.textContent = `Preview (${res.backend === "local" ? "Local" : "Cloud"})`;
-    items.innerHTML = targets
-      .map((entry) => {
-        if (entry.error) {
-          return `<div class="alert alert-error">${escapeHtml(entry.target?.value || "Target")}: ${escapeHtml(entry.error)}</div>`;
-        }
-        const name = entry.profile?.username ? `@${entry.profile.username}` : entry.target?.value || "Target";
-        return `
-          <div class="preview-row">
-            <strong class="mono">${escapeHtml(name)}</strong>
-            <span class="pill pill-accent">${Number(entry.total_videos || 0)} video(s)</span>
-          </div>
-        `;
-      })
-      .join("");
+    items.replaceChildren();
+    for (const entry of targets) {
+      if (entry.error) {
+        items.appendChild(
+          createEl(
+            "div",
+            "alert alert-error",
+            `${entry.target?.value || "Target"}: ${entry.error}`
+          )
+        );
+        continue;
+      }
+      const name = entry.profile?.username
+        ? `@${entry.profile.username}`
+        : entry.target?.value || "Target";
+      const row = createEl("div", "preview-row");
+      row.append(
+        createEl("strong", "mono", name),
+        createEl("span", "pill pill-accent", `${Number(entry.total_videos || 0)} video(s)`)
+      );
+      items.appendChild(row);
+    }
     box.classList.remove("hidden");
   } catch (err) {
     showError(err.message);

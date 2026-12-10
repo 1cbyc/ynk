@@ -81,6 +81,7 @@
         <nav class="sidebar-nav">
           <a href="#install">Installation</a>
           <a href="#web-ui">Local Web UI</a>
+          <a href="#extensions">Browser Extensions</a>
           <a href="#get-flags">ynk get flags</a>
           <a href="#commands">Other commands</a>
           <a href="#exit-codes">Exit codes</a>
@@ -141,6 +142,34 @@ pip install -e ".[dev]"</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-serve">Copy</button>
         </div>
         <p>The server binds to <code>127.0.0.1</code> only by default. Passing <code>--host 0.0.0.0</code> prints a warning because it exposes the server to your LAN.</p>
+      </section>
+
+      <section id="extensions" class="doc-section" data-tab-group>
+        <h2>Browser Extensions (Firefox &amp; Chrome)</h2>
+        <p>Download Instagram reels, feed videos, and carousels directly from your browser toolbar or right-click menu. Both Manifest V3 extensions connect automatically to your local <code>ynk serve</code> instance for unlimited downloads, or fall back to Cloud mode (1 public video per request) with zero cookie access or telemetry.</p>
+        <div class="mode-tabs" role="tablist" aria-label="Browser extension setup">
+          <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-tab-target="ext-firefox">Firefox (Desktop &amp; Android)</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab-target="ext-chrome">Chrome / Chromium</button>
+        </div>
+
+        <div id="ext-firefox" class="code-block">
+          <pre><code id="cmd-ext-firefox"># Build the Firefox MV3 .xpi package (Gecko ID: ynk@nsisong.com)
+python3 scripts/build_extensions.py
+
+# Then open about:debugging#/runtime/this-firefox in Firefox,
+# click "Load Temporary Add-on...", and select:
+# dist/firefox-amo/ynk-firefox-extension-v0.1.2.xpi</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-ext-firefox">Copy</button>
+        </div>
+
+        <div id="ext-chrome" class="code-block hidden">
+          <pre><code id="cmd-ext-chrome"># Load unpacked directly in chrome://extensions (Developer mode):
+# Select the repository's extension/ directory
+
+# Or build both Chrome (.zip) and Firefox (.xpi) store packages:
+python3 scripts/build_extensions.py</code></pre>
+          <button type="button" class="copy-btn" data-copy-target="cmd-ext-chrome">Copy</button>
+        </div>
       </section>
 
       <section id="get-flags" class="doc-section">

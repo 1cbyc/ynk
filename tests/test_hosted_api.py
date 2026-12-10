@@ -108,6 +108,22 @@ def test_hosted_blocks_local_only_endpoints_and_bad_origins(tmp_path: Path) -> N
             headers={"Origin": "chrome-extension://not-a-valid-id"},
         )
         assert ext_bad.status_code == 403
+
+        moz_origin = "moz-extension://550e8400-e29b-41d4-a716-446655440000"
+        moz_ok = client.post(
+            "/api/public/preview",
+            json={"inputs": "natgeo"},
+            headers={"Origin": moz_origin},
+        )
+        assert moz_ok.status_code == 200
+        assert moz_ok.headers.get("access-control-allow-origin") == moz_origin
+
+        moz_bad = client.post(
+            "/api/public/preview",
+            json={"inputs": "natgeo"},
+            headers={"Origin": "moz-extension://bad.host.name"},
+        )
+        assert moz_bad.status_code == 403
     finally:
         client.close()
         archive.close()

@@ -1,6 +1,8 @@
 // ynk Chrome extension background worker | Built by github.com/1cbyc
 
-importScripts("lib/target.js");
+if (typeof importScripts === "function") {
+  importScripts("lib/target.js");
+}
 
 const CLOUD_API_BASE = "https://ynk-api.nsisong.com";
 const SETTINGS_KEY = "ynkExtSettings";
@@ -274,7 +276,7 @@ function triggerCloudDownload(job, specificFileName = null) {
 function notifyUser(title, message) {
   chrome.notifications.create({
     type: "basic",
-    iconUrl: "icons/icon128.png",
+    iconUrl: chrome.runtime.getURL("icons/icon128.png"),
     title,
     message,
   });
@@ -335,7 +337,7 @@ async function pollActiveJobs() {
           triggerCloudDownload(updated);
           notifyUser(
             "ynk download ready",
-            `Saving ${updated.files.length} video(s) to your Chrome Downloads folder.`
+            `Saving ${updated.files.length} file(s) to your Downloads folder.`
           );
         }
         jobs[i] = updated;

@@ -82,6 +82,34 @@ def test_csrf_and_origin_protection(tmp_path: Path) -> None:
             headers={"X-YNK-Token": token, "Origin": ext_origin},
         )
         assert r_ext_ok.status_code == 200
+        assert r_ext_ok.headers.get("access-control-allow-origin") == ext_origin
+
+        moz_origin = "moz-extension://550e8400-e29b-41d4-a716-446655440000"
+        r_moz_preflight = client.options(
+            "/api/preview",
+            headers={
+                "Origin": moz_origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-YNK-Token",
+            },
+        )
+        assert r_moz_preflight.status_code == 200
+        assert r_moz_preflight.headers.get("access-control-allow-origin") == moz_origin
+
+        r_moz_no_tok = client.post(
+            "/api/preview",
+            json={"inputs": "natgeo"},
+            headers={"Origin": moz_origin},
+        )
+        assert r_moz_no_tok.status_code == 403
+
+        r_moz_ok = client.post(
+            "/api/preview",
+            json={"inputs": "natgeo"},
+            headers={"X-YNK-Token": token, "Origin": moz_origin},
+        )
+        assert r_moz_ok.status_code == 200
+        assert r_moz_ok.headers.get("access-control-allow-origin") == moz_origin
     finally:
         client.app.state.job_manager.shutdown()  # type: ignore[attr-defined]
         archive.close()

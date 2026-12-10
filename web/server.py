@@ -60,6 +60,8 @@ DEFAULT_ALLOWED_ORIGINS = ["https://ynk.nsisong.com"]
 DEFAULT_DOCS_USERNAME = "admin"
 DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 _EXTENSION_ID_RE = re.compile(r"^[a-p]{32}$")
+_MOZ_EXTENSION_ID_RE = re.compile(r"^[a-zA-Z0-9-]+$")
+_EXTENSION_ORIGIN_REGEX = r"^(chrome-extension://[a-p]{32}|moz-extension://[a-zA-Z0-9-]+)$"
 _EXTENSION_SCHEMES = {"chrome-extension", "moz-extension"}
 
 
@@ -70,7 +72,7 @@ def _is_extension_origin(origin: str) -> bool:
     host = parsed.hostname or ""
     if parsed.scheme == "chrome-extension":
         return bool(_EXTENSION_ID_RE.match(host))
-    return bool(host)
+    return bool(_MOZ_EXTENSION_ID_RE.match(host))
 
 
 class PreviewRequest(BaseModel):
@@ -220,10 +222,19 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[a-zA-Z0-9-]+)$",
+            allow_origin_regex=_EXTENSION_ORIGIN_REGEX,
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Content-Type", "X-Job-Token"],
+        )
+    else:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[],
+            allow_origin_regex=_EXTENSION_ORIGIN_REGEX,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+            allow_headers=["Content-Type", "X-YNK-Token"],
         )
 
     app.state.token = token
