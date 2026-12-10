@@ -169,7 +169,7 @@
     const blockedHtml =
       job.status === "blocked"
         ? `<div class="app-alert app-alert-warn">
-            <strong>Instagram rate limit:</strong> ${escapeHtml(job.blocked_message || job.error || "Please wait a few minutes.")}
+            <strong>Rate limit:</strong> ${escapeHtml(job.blocked_message || job.error || "Please wait a few minutes.")}
             Run <code>pip install ynk &amp;&amp; ynk serve --open</code> on your own machine to use your home IP and login session.
           </div>`
         : "";
@@ -292,7 +292,7 @@
   previewBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
-      showError("Paste a public Instagram username, profile URL, or post/reel URL.");
+      showError("Paste a public Instagram or Meta Threads URL or username.");
       return;
     }
     showError("");
@@ -340,7 +340,7 @@
   downloadBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
-      showError("Paste a public Instagram username, profile URL, or post/reel URL.");
+      showError("Paste a public Instagram or Meta Threads URL or username.");
       return;
     }
     await startHostedDownload(inputs, null, downloadBtn);
