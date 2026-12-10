@@ -106,7 +106,7 @@
               <span class="registry-sep" aria-hidden="true">/</span>
               <a href="https://www.npmjs.com/package/ynk-cli" target="_blank" rel="noopener noreferrer">npm: ynk-cli</a>
               <span class="registry-sep" aria-hidden="true">/</span>
-              <a href="/cli/#extensions">Firefox, Edge, Opera &amp; Chrome Extensions</a>
+              <a href="#extensions">Firefox, Edge, Opera &amp; Chrome Extensions</a>
             </div>
           </div>
         </div>
@@ -178,33 +178,145 @@
       </div>
     </section>
 
-    <section class="doorways-section" style="padding-bottom: 24px">
+    <section id="extensions" class="ext-showcase" aria-labelledby="ext-showcase-heading" data-tab-group>
       <div class="shell">
-        <p class="section-label">Browser Extensions (Manifest V3)</p>
-        <div class="doorways-grid">
-          <a href="/cli/#extensions" class="doorway">
-            <div>
-              <h2>Firefox &amp; Gecko Browsers</h2>
-              <p>Manifest V3 add-on for Firefox Desktop (140+), Firefox Android (142+), Zen, LibreWolf, Floorp, and Waterfox. Auto-detects Instagram targets with zero telemetry.</p>
-            </div>
-            <span class="doorway-link">Install for Firefox &amp; Gecko →</span>
-          </a>
+        <div class="ext-switcher" role="tablist" aria-label="Install mode">
+          <button type="button" class="ext-switch-btn" role="tab" aria-selected="false" data-tab-target="ext-panel-cli">CLI &amp; Local UI</button>
+          <button type="button" class="ext-switch-btn is-active" role="tab" aria-selected="true" data-tab-target="ext-panel-browser">Browser Extension</button>
+        </div>
 
-          <a href="/cli/#extensions" class="doorway">
-            <div>
-              <h2>Microsoft Edge &amp; Chrome</h2>
-              <p>Manifest V3 extension for Microsoft Edge, Google Chrome, Brave, Arc, and Vivaldi. Dual Local/Cloud mode, MP4/MP3 quality picker, and right-click downloads.</p>
-            </div>
-            <span class="doorway-link">Install for Edge &amp; Chrome →</span>
-          </a>
+        <div id="ext-panel-browser" class="ext-panel">
+          <h2 id="ext-showcase-heading" class="ext-heading">Install the<br />browser<br />extension</h2>
 
-          <a href="/cli/#extensions" class="doorway">
-            <div>
-              <h2>Opera &amp; Opera GX</h2>
-              <p>Ready-to-load Manifest V3 package for Opera and Opera GX with automatic local <code>ynk serve</code> detection, Cloud fallback, and Shadow-DOM Instagram pill.</p>
+          <div class="browser-tiles" role="group" aria-label="Choose your browser">
+            <button type="button" class="browser-tile is-selected" data-browser-tile="chrome" aria-pressed="true">
+              <span class="browser-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="34" height="34">
+                  <circle cx="24" cy="24" r="21" fill="#4285F4" />
+                  <path d="M24 3A21 21 0 0 1 42.2 13.5H24a10.5 10.5 0 0 0-9.1 5.25L5.8 13.5A21 21 0 0 1 24 3Z" fill="#EA4335" />
+                  <path d="M5.8 13.5 14.9 29.25A10.5 10.5 0 0 0 24 34.5L14.9 42.9A21 21 0 0 1 5.8 13.5Z" fill="#34A853" />
+                  <path d="M42.2 13.5H24a10.5 10.5 0 0 1 9.1 15.75L24 45A21 21 0 0 0 42.2 13.5Z" fill="#FBBC05" />
+                  <circle cx="24" cy="24" r="10.2" fill="#ffffff" />
+                  <circle cx="24" cy="24" r="7.8" fill="#4285F4" />
+                </svg>
+              </span>
+              <span class="browser-name">Chrome</span>
+            </button>
+
+            <button type="button" class="browser-tile" data-browser-tile="firefox" aria-pressed="false">
+              <span class="browser-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="34" height="34">
+                  <defs>
+                    <linearGradient id="ynk-ff-outer" x1="82%" y1="12%" x2="18%" y2="88%">
+                      <stop offset="0%" stop-color="#FFBD4F" />
+                      <stop offset="45%" stop-color="#FF5E3A" />
+                      <stop offset="100%" stop-color="#B92590" />
+                    </linearGradient>
+                    <linearGradient id="ynk-ff-inner" x1="20%" y1="15%" x2="80%" y2="85%">
+                      <stop offset="0%" stop-color="#9059FF" />
+                      <stop offset="100%" stop-color="#37167B" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="24" cy="25" r="20" fill="url(#ynk-ff-outer)" />
+                  <path d="M35.5 11.5c3.2 3.2 5 7.7 4.7 12.6-.5 8.2-7.5 14.6-15.8 14.4-7.4-.2-13.6-5.7-14.6-13-.8-6 2-11.9 7.2-15.2-1.8 3.1-1.9 7.1.3 10 1.4-2.1 3.7-3.4 6.2-3.4 4.2 0 7.5 3.3 7.5 7.4 0 3.7-2.7 6.8-6.3 7.3 5.5-.2 9.9-4.7 10-10.3.1-3.8-1.5-7.4-4.2-9.8 1.9-.2 3.6.1 5 0Z" fill="#FFEA80" fill-opacity="0.28" />
+                  <circle cx="24.5" cy="25.5" r="9.2" fill="url(#ynk-ff-inner)" />
+                  <path d="M18 16.5c4.6-3.1 11.4-2.4 15.2 1.8-2.2-.8-4.7-.7-6.9.2 1.5 1.3 2.4 3.2 2.4 5.4 0 4.2-3.4 7.6-7.6 7.6-3.8 0-7-2.8-7.5-6.5-.5-3.6 1.2-6.4 4.4-8.5Z" fill="#FF980E" fill-opacity="0.88" />
+                </svg>
+              </span>
+              <span class="browser-name">Firefox</span>
+            </button>
+
+            <button type="button" class="browser-tile" data-browser-tile="brave" aria-pressed="false">
+              <span class="browser-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="34" height="34">
+                  <defs>
+                    <linearGradient id="ynk-brave" x1="50%" y1="0%" x2="50%" y2="100%">
+                      <stop offset="0%" stop-color="#FF5500" />
+                      <stop offset="100%" stop-color="#D92B04" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M12 8.5 16.5 6h15L36 8.5l4 5.5-2.6 15.8L24 43 10.6 29.8 8 14l4-5.5Z" fill="url(#ynk-brave)" />
+                  <path d="M17.2 15.5 24 13.5l6.8 2 2.2 5.5-4.3 2.5 1.7 5.3-6.4 5.2-6.4-5.2 1.7-5.3-4.3-2.5 2.2-5.5Z" fill="#ffffff" />
+                  <path d="M24 23.2 27.6 26 24 30.2 20.4 26 24 23.2Z" fill="#FF5500" />
+                </svg>
+              </span>
+              <span class="browser-name">Brave</span>
+            </button>
+
+            <button type="button" class="browser-tile" data-browser-tile="opera" aria-pressed="false">
+              <span class="browser-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="34" height="34">
+                  <defs>
+                    <linearGradient id="ynk-opera" x1="50%" y1="0%" x2="50%" y2="100%">
+                      <stop offset="0%" stop-color="#FF1B2D" />
+                      <stop offset="100%" stop-color="#A70014" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="24" cy="24" r="20" fill="url(#ynk-opera)" />
+                  <ellipse cx="24" cy="24" rx="8.2" ry="13.2" fill="#ffffff" />
+                </svg>
+              </span>
+              <span class="browser-name">Opera</span>
+            </button>
+
+            <button type="button" class="browser-tile" data-browser-tile="edge" aria-pressed="false">
+              <span class="browser-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="34" height="34">
+                  <defs>
+                    <linearGradient id="ynk-edge-top" x1="15%" y1="15%" x2="85%" y2="85%">
+                      <stop offset="0%" stop-color="#35C1F1" />
+                      <stop offset="55%" stop-color="#199BE2" />
+                      <stop offset="100%" stop-color="#0D61A9" />
+                    </linearGradient>
+                    <linearGradient id="ynk-edge-bot" x1="0%" y1="50%" x2="100%" y2="50%">
+                      <stop offset="0%" stop-color="#0C59A4" />
+                      <stop offset="60%" stop-color="#114A8B" />
+                      <stop offset="100%" stop-color="#38D39F" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="24" cy="24" r="20" fill="url(#ynk-edge-top)" />
+                  <path d="M43 26.5C41.8 36.2 33.8 44 24 44c-9.8 0-17.9-7-19.6-16.3 3.2 4.3 8.3 6.9 14.1 6.9 7.8 0 13.3-4.3 13.3-9.3 0-3.2-2.2-5.4-5.4-5.4-3.7 0-6.2 2.4-6.8 5.8-.3-6.4 4.8-12 11.7-12 6.8 0 12.1 5.3 11.7 12.8Z" fill="url(#ynk-edge-bot)" />
+                  <circle cx="23.5" cy="25.5" r="7.2" fill="#ffffff" />
+                </svg>
+              </span>
+              <span class="browser-name">Edge</span>
+            </button>
+          </div>
+
+          <p class="ext-compat-note">
+            Also works on <strong>Zen</strong>, <strong>LibreWolf</strong>, <strong>Floorp</strong>, <strong>Waterfox</strong>, <strong>Firefox Android</strong>, <strong>Opera GX</strong>, <strong>Arc</strong>, and <strong>Vivaldi</strong>.
+          </p>
+
+          <div id="ext-detail-bar" class="ext-detail-bar">
+            <div class="ext-detail-main">
+              <div class="ext-detail-head">
+                <strong id="ext-detail-title">Chrome &amp; Chromium (MV3)</strong>
+                <span id="ext-detail-meta" class="muted">Dual Local/Cloud mode · Zero telemetry</span>
+              </div>
+              <p id="ext-detail-steps" class="ext-detail-steps">
+                Open <code>chrome://extensions</code>, enable Developer mode, and load the <code>extension/</code> folder — or run <code>python3 scripts/build_extensions.py</code>.
+              </p>
             </div>
-            <span class="doorway-link">Install for Opera / GX →</span>
-          </a>
+            <div class="ext-detail-actions">
+              <a href="/cli/#extensions" class="btn btn-sm">Setup guide →</a>
+            </div>
+          </div>
+        </div>
+
+        <div id="ext-panel-cli" class="ext-panel hidden">
+          <h2 class="ext-heading">Run locally<br />from your<br />terminal</h2>
+          <p class="ext-subcopy">
+            Unlimited profile downloads, Stories, Highlights, and local browser session import on your own IP.
+          </p>
+          <div class="quick-cmd ext-cli-cmd">
+            <span class="prompt" aria-hidden="true">$</span>
+            <code id="ext-cmd-local">pip install ynk &amp;&amp; ynk login --from-browser auto &amp;&amp; ynk serve --open</code>
+            <button type="button" class="copy-btn" data-copy-target="ext-cmd-local" aria-label="Copy local setup command">Copy</button>
+          </div>
+          <div class="ext-cli-links">
+            <a href="/cli/" class="btn btn-sm btn-primary">CLI Reference</a>
+            <a href="/local-first/" class="btn btn-sm">Local-First Security</a>
+          </div>
         </div>
       </div>
     </section>
