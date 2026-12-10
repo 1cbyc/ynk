@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ynk - Instagram & Threads Video Downloader",
   "short_name": "ynk",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Download public Instagram & Meta Threads videos, reels, and carousels using your local ynk server or cloud mode.",
   "homepage_url": "https://ynk.nsisong.com",
   "icons": {

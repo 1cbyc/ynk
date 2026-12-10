@@ -92,7 +92,7 @@
   async function checkHealth() {
     try {
       const data = await apiFetch("/api/health");
-      statusBadge.textContent = `API online · v${data.version || "0.1.3"}`;
+      statusBadge.textContent = `API online · v${data.version || "0.1.4"}`;
       statusBadge.classList.add("is-ok");
     } catch {
       statusBadge.textContent = "API unreachable";
