@@ -78,13 +78,28 @@ def build_all(
         manifest_path=chrome_manifest,
         archive_path=dist_dir / "chrome-web-store" / f"ynk-chrome-extension-v{chrome_version}.zip",
     )
+    edge_zip = _write_package(
+        ext_dir=ext_dir,
+        manifest_path=chrome_manifest,
+        archive_path=dist_dir / "edge-addons" / f"ynk-edge-extension-v{chrome_version}.zip",
+    )
+    opera_zip = _write_package(
+        ext_dir=ext_dir,
+        manifest_path=chrome_manifest,
+        archive_path=dist_dir / "opera-addons" / f"ynk-opera-extension-v{chrome_version}.zip",
+    )
     firefox_xpi = _write_package(
         ext_dir=ext_dir,
         manifest_path=firefox_manifest,
         archive_path=dist_dir / "firefox-amo" / f"ynk-firefox-extension-v{firefox_version}.xpi",
         unpacked_dir=dist_dir / "firefox-amo" / "unpacked",
     )
-    return {"chrome": chrome_zip, "firefox": firefox_xpi}
+    return {
+        "chrome": chrome_zip,
+        "edge": edge_zip,
+        "opera": opera_zip,
+        "firefox": firefox_xpi,
+    }
 
 
 def main() -> None:

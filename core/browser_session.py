@@ -32,14 +32,23 @@ class BrowserSpec:
 
 BROWSER_SPECS: tuple[BrowserSpec, ...] = (
     BrowserSpec("firefox", "Firefox"),
+    BrowserSpec("zen", "Zen Browser"),
+    BrowserSpec("librewolf", "LibreWolf"),
+    BrowserSpec("floorp", "Floorp"),
+    BrowserSpec("waterfox", "Waterfox"),
     BrowserSpec("chrome", "Google Chrome"),
-    BrowserSpec("brave", "Brave"),
     BrowserSpec("edge", "Microsoft Edge"),
+    BrowserSpec("brave", "Brave"),
     BrowserSpec("arc", "Arc"),
+    BrowserSpec("opera", "Opera"),
+    BrowserSpec("opera_gx", "Opera GX"),
     BrowserSpec("chromium", "Chromium"),
     BrowserSpec("vivaldi", "Vivaldi"),
-    BrowserSpec("opera", "Opera"),
     BrowserSpec("safari", "Safari"),
+)
+
+GECKO_BROWSERS: frozenset[str] = frozenset(
+    {"firefox", "zen", "librewolf", "floorp", "waterfox"}
 )
 
 BROWSER_BY_ID: dict[str, BrowserSpec] = {spec.id: spec for spec in BROWSER_SPECS}
@@ -65,6 +74,46 @@ def _candidate_cookie_paths(browser_id: str, platform: str | None = None) -> lis
             home / ".mozilla" / "firefox",
             home / "snap" / "firefox" / "common" / ".mozilla" / "firefox",
             home / ".var" / "app" / "org.mozilla.firefox" / ".mozilla" / "firefox",
+        ]
+
+    if browser_id == "zen":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "zen" / "Profiles"]
+        if plat.startswith("win"):
+            return [app_data / "zen" / "Profiles"]
+        return [
+            home / ".zen",
+            home / ".var" / "app" / "app.zen_browser.zen" / ".zen",
+        ]
+
+    if browser_id == "librewolf":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "LibreWolf" / "Profiles"]
+        if plat.startswith("win"):
+            return [app_data / "LibreWolf" / "Profiles"]
+        return [
+            home / ".librewolf",
+            home / ".var" / "app" / "io.gitlab.librewolf-community" / ".librewolf",
+        ]
+
+    if browser_id == "floorp":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Floorp" / "Profiles"]
+        if plat.startswith("win"):
+            return [app_data / "Floorp" / "Profiles"]
+        return [
+            home / ".floorp",
+            home / ".var" / "app" / "one.ablaze.floorp" / ".floorp",
+        ]
+
+    if browser_id == "waterfox":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "Waterfox" / "Profiles"]
+        if plat.startswith("win"):
+            return [app_data / "Waterfox" / "Profiles"]
+        return [
+            home / ".waterfox",
+            home / ".var" / "app" / "net.waterfox.waterfox" / ".waterfox",
         ]
 
     if browser_id == "chrome":
@@ -115,6 +164,13 @@ def _candidate_cookie_paths(browser_id: str, platform: str | None = None) -> lis
         if plat.startswith("win"):
             return [app_data / "Opera Software" / "Opera Stable"]
         return [home / ".config" / "opera"]
+
+    if browser_id == "opera_gx":
+        if plat == "darwin":
+            return [home / "Library" / "Application Support" / "com.operasoftware.OperaGX"]
+        if plat.startswith("win"):
+            return [app_data / "Opera Software" / "Opera GX Stable"]
+        return [home / ".config" / "opera-gx"]
 
     if browser_id == "safari":
         if plat == "darwin":
@@ -203,9 +259,9 @@ def _read_firefox_sqlite(sqlite_path: Path) -> dict[str, str]:
     return cookies
 
 
-def _find_firefox_cookie_files(platform: str | None = None) -> list[Path]:
+def _find_gecko_cookie_files(browser_id: str, platform: str | None = None) -> list[Path]:
     files: list[Path] = []
-    for root in _candidate_cookie_paths("firefox", platform):
+    for root in _candidate_cookie_paths(browser_id, platform):
         if not root.exists():
             continue
         for candidate in root.glob("*/cookies.sqlite"):
@@ -215,8 +271,8 @@ def _find_firefox_cookie_files(platform: str | None = None) -> list[Path]:
     return files
 
 
-def _read_firefox_cookies_native(platform: str | None = None) -> dict[str, str]:
-    for sqlite_path in _find_firefox_cookie_files(platform):
+def _read_gecko_cookies_native(browser_id: str, platform: str | None = None) -> dict[str, str]:
+    for sqlite_path in _find_gecko_cookie_files(browser_id, platform):
         with contextlib.suppress(OSError, sqlite3.Error):
             cookies = _read_firefox_sqlite(sqlite_path)
             if _has_session_cookies(cookies):
@@ -286,15 +342,15 @@ def _extract_from_single_browser(browser_id: str) -> dict[str, str]:
             except Exception as exc:
                 bc3_error = exc
 
-    if browser_id == "firefox":
-        native_cookies = _read_firefox_cookies_native()
+    if browser_id in GECKO_BROWSERS:
+        native_cookies = _read_gecko_cookies_native(browser_id)
         if _has_session_cookies(native_cookies):
             return native_cookies
 
-    if bc3 is None and browser_id != "firefox":
+    if bc3 is None and browser_id not in GECKO_BROWSERS:
         raise BrowserSessionError(
             f"Reading cookies from {spec.label} requires `browser-cookie3`. "
-            "Install it with `pip install browser-cookie3` or use Firefox / `--cookies`."
+            "Install it with `pip install browser-cookie3` or use a Gecko browser / `--cookies`."
         )
 
     if bc3_error is not None:

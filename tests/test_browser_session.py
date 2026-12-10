@@ -102,10 +102,14 @@ def test_extract_unsupported_browser_raises() -> None:
 def test_detect_browsers_checks_paths_without_loading_cookies(tmp_path: Path) -> None:
     chrome_dir = tmp_path / "Chrome"
     chrome_dir.mkdir()
+    zen_dir = tmp_path / "Zen"
+    zen_dir.mkdir()
 
     def fake_paths(browser_id: str, platform: str | None = None) -> list[Path]:
         if browser_id == "chrome":
             return [chrome_dir]
+        if browser_id == "zen":
+            return [zen_dir]
         return [tmp_path / f"missing-{browser_id}"]
 
     with (
@@ -117,8 +121,33 @@ def test_detect_browsers_checks_paths_without_loading_cookies(tmp_path: Path) ->
     mock_bc3.assert_not_called()
     by_id = {b["id"]: b for b in browsers}
     assert by_id["chrome"]["detected"] is True
+    assert by_id["zen"]["detected"] is True
     assert by_id["firefox"]["detected"] is False
+    for expected_id in ("librewolf", "floorp", "waterfox", "edge", "opera", "opera_gx"):
+        assert expected_id in by_id
     assert "safari" not in by_id
+
+
+@pytest.mark.parametrize("browser_id", ["zen", "librewolf", "floorp", "waterfox"])
+def test_extract_gecko_forks_uses_native_sqlite_fallback(
+    tmp_path: Path, browser_id: str
+) -> None:
+    profile_dir = tmp_path / "default-release"
+    profile_dir.mkdir()
+    _create_firefox_cookies_db(profile_dir / "cookies.sqlite")
+
+    with (
+        patch("ynk.core.browser_session._load_browser_cookie3", return_value=None),
+        patch(
+            "ynk.core.browser_session._candidate_cookie_paths",
+            return_value=[tmp_path],
+        ),
+    ):
+        source, cookies = extract_instagram_cookies(browser_id)
+
+    assert source == browser_id
+    assert cookies["sessionid"] == "ff-sess-token"
+    assert cookies["csrftoken"] == "ff-csrf-token"
 
 
 def test_adapter_import_cookies_verifies_and_saves_0600(tmp_path: Path) -> None:

@@ -91,9 +91,12 @@ async function upsertJob(job) {
 }
 
 function updateBadge(jobs) {
+  if (!chrome.action?.setBadgeText) return;
   const activeCount = jobs.filter((j) => j.status === "pending" || j.status === "running").length;
   if (activeCount > 0) {
-    chrome.action.setBadgeBackgroundColor({ color: "#E1306C" });
+    if (chrome.action.setBadgeBackgroundColor) {
+      chrome.action.setBadgeBackgroundColor({ color: "#E1306C" });
+    }
     chrome.action.setBadgeText({ text: String(activeCount) });
   } else {
     chrome.action.setBadgeText({ text: "" });
@@ -243,37 +246,40 @@ function safeDownloadFilename(rawName) {
   return cleaned || "video.mp4";
 }
 
+function saveUrlToBrowser(url, filename) {
+  if (chrome.downloads?.download) {
+    chrome.downloads.download({
+      url,
+      filename,
+      saveAs: false,
+    });
+    return;
+  }
+  if (chrome.tabs?.create) {
+    chrome.tabs.create({ url });
+  }
+}
+
 function triggerCloudDownload(job, specificFileName = null) {
   if (!job || !job.id || !job.token) return;
   const files = Array.isArray(job.files) ? job.files : [];
   if (specificFileName) {
     const url = `${CLOUD_API_BASE}/api/public/jobs/${encodeURIComponent(job.id)}/files/${encodeURIComponent(specificFileName)}?token=${encodeURIComponent(job.token)}`;
-    chrome.downloads.download({
-      url,
-      filename: `ynk/${safeDownloadFilename(specificFileName)}`,
-      saveAs: false,
-    });
+    saveUrlToBrowser(url, `ynk/${safeDownloadFilename(specificFileName)}`);
     return;
   }
   if (files.length === 1) {
     const first = files[0].name;
     const url = `${CLOUD_API_BASE}/api/public/jobs/${encodeURIComponent(job.id)}/files/${encodeURIComponent(first)}?token=${encodeURIComponent(job.token)}`;
-    chrome.downloads.download({
-      url,
-      filename: `ynk/${safeDownloadFilename(first)}`,
-      saveAs: false,
-    });
+    saveUrlToBrowser(url, `ynk/${safeDownloadFilename(first)}`);
   } else if (files.length > 1) {
     const url = `${CLOUD_API_BASE}/api/public/jobs/${encodeURIComponent(job.id)}/bundle.zip?token=${encodeURIComponent(job.token)}`;
-    chrome.downloads.download({
-      url,
-      filename: `ynk/ynk-${safeDownloadFilename(job.id)}.zip`,
-      saveAs: false,
-    });
+    saveUrlToBrowser(url, `ynk/ynk-${safeDownloadFilename(job.id)}.zip`);
   }
 }
 
 function notifyUser(title, message) {
+  if (!chrome.notifications?.create) return;
   chrome.notifications.create({
     type: "basic",
     iconUrl: chrome.runtime.getURL("icons/icon128.png"),
@@ -489,6 +495,7 @@ async function performJobAction(jobId, backend, action) {
 }
 
 async function setupContextMenu() {
+  if (!chrome.contextMenus?.create) return;
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({
     id: CONTEXT_MENU_ID,
@@ -515,22 +522,24 @@ chrome.runtime.onStartup.addListener(() => {
     .catch(() => {});
 });
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== CONTEXT_MENU_ID) return;
-  const candidate = info.linkUrl || info.pageUrl || tab?.url || "";
-  const parsed = self.YnkTarget.parseInstagramUrl(candidate);
-  if (!parsed) {
-    notifyUser("ynk", "Open an Instagram reel, post, or profile first.");
-    return;
-  }
-  try {
-    const job = await startDownload(parsed.input);
-    const label = job.backend === "local" ? "Queued on local ynk" : "Started cloud download";
-    notifyUser("ynk", `${label} for ${parsed.label}`);
-  } catch (err) {
-    notifyUser("ynk download error", err.message || "Could not start download.");
-  }
-});
+if (chrome.contextMenus?.onClicked) {
+  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId !== CONTEXT_MENU_ID) return;
+    const candidate = info.linkUrl || info.pageUrl || tab?.url || "";
+    const parsed = self.YnkTarget.parseInstagramUrl(candidate);
+    if (!parsed) {
+      notifyUser("ynk", "Open an Instagram reel, post, or profile first.");
+      return;
+    }
+    try {
+      const job = await startDownload(parsed.input);
+      const label = job.backend === "local" ? "Queued on local ynk" : "Started cloud download";
+      notifyUser("ynk", `${label} for ${parsed.label}`);
+    } catch (err) {
+      notifyUser("ynk download error", err.message || "Could not start download.");
+    }
+  });
+}
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {

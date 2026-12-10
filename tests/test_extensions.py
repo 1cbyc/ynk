@@ -63,24 +63,29 @@ def test_chrome_and_firefox_manifests_valid_and_aligned() -> None:
     assert firefox["browser_specific_settings"]["gecko_android"]["strict_min_version"] == "142.0"
 
 
-def test_build_extensions_packages_chrome_zip_and_firefox_xpi(tmp_path: Path) -> None:
+def test_build_extensions_packages_all_stores(tmp_path: Path) -> None:
     outputs = build_all(ext_dir=EXTENSION_DIR, dist_dir=tmp_path)
     chrome_zip = outputs["chrome"]
+    edge_zip = outputs["edge"]
+    opera_zip = outputs["opera"]
     firefox_xpi = outputs["firefox"]
 
     assert chrome_zip.exists() and chrome_zip.suffix == ".zip"
+    assert edge_zip.exists() and edge_zip.suffix == ".zip"
+    assert opera_zip.exists() and opera_zip.suffix == ".zip"
     assert firefox_xpi.exists() and firefox_xpi.suffix == ".xpi"
     assert (tmp_path / "firefox-amo" / "unpacked" / "manifest.json").is_file()
 
-    with zipfile.ZipFile(chrome_zip) as zc:
-        names = set(zc.namelist())
-        assert "manifest.json" in names
-        assert "manifest.firefox.json" not in names
-        assert "background.js" in names
-        assert "popup.html" in names
-        manifest = json.loads(zc.read("manifest.json").decode("utf-8"))
-        assert "service_worker" in manifest["background"]
-        assert "browser_specific_settings" not in manifest
+    for pkg in (chrome_zip, edge_zip, opera_zip):
+        with zipfile.ZipFile(pkg) as zc:
+            names = set(zc.namelist())
+            assert "manifest.json" in names
+            assert "manifest.firefox.json" not in names
+            assert "background.js" in names
+            assert "popup.html" in names
+            manifest = json.loads(zc.read("manifest.json").decode("utf-8"))
+            assert "service_worker" in manifest["background"]
+            assert "browser_specific_settings" not in manifest
 
     with zipfile.ZipFile(firefox_xpi) as zf:
         names = set(zf.namelist())
@@ -91,3 +96,9 @@ def test_build_extensions_packages_chrome_zip_and_firefox_xpi(tmp_path: Path) ->
         manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
         assert manifest["background"]["scripts"] == ["lib/target.js", "background.js"]
         assert manifest["browser_specific_settings"]["gecko"]["id"] == "ynk@nsisong.com"
+        assert manifest["browser_specific_settings"]["gecko_android"]["strict_min_version"] == (
+            "142.0"
+        )
+        bg_source = zf.read("background.js").decode("utf-8")
+        assert "if (chrome.contextMenus?.onClicked)" in bg_source
+        assert "if (chrome.downloads?.download)" in bg_source

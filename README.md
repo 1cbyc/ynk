@@ -126,7 +126,7 @@ Exit codes: `0` = ok, `1` = partial failure, `2` = bad input, `3` = blocked or l
 
 ### Other commands
 
-- `ynk login --from-browser <auto|firefox|chrome|brave|edge|arc|safari>`: Recommended. Imports your already-logged-in local browser Instagram session (never touches any remote server; saves only the session file with `0600` permissions). Also supports `--cookies PATH` for local `cookies.txt` or Firefox `cookies.sqlite` files.
+- `ynk login --from-browser <auto|firefox|zen|librewolf|floorp|waterfox|chrome|edge|brave|arc|opera|opera_gx|safari>`: Recommended. Imports your already-logged-in local browser Instagram session (never touches any remote server; saves only the session file with `0600` permissions). Also supports `--cookies PATH` for local `cookies.txt` or Firefox/Gecko `cookies.sqlite` files.
 - `ynk login <username>`: Interactive password login with 2FA support. Never stores your password; saves only the session file with `0600` permissions.
 - `ynk logout`: Remove the saved session file.
 - `ynk whoami`: Show the currently logged-in username.
