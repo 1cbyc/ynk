@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ynk"
-version = "0.1.2"
+version = "0.1.3"
 description = "Local Instagram video downloader with CLI and local web UI"
 readme = "README.md"
 license = "MIT"

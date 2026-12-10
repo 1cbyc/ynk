@@ -19,7 +19,7 @@ Built by [github.com/1cbyc](https://github.com/1cbyc). Docs at [ynk.nsisong.com]
 - **Firefox / Zen / LibreWolf / Floorp / Waterfox:**
   1. Run `python3 scripts/build_extensions.py`
   2. Open `about:debugging#/runtime/this-firefox`
-  3. Click **Load Temporary Add-on...** and select `dist/firefox-amo/ynk-firefox-extension-v0.1.2.xpi` (or `dist/firefox-amo/unpacked/manifest.json`)
+  3. Click **Load Temporary Add-on...** and select `dist/firefox-amo/ynk-firefox-extension-v0.1.3.xpi` (or `dist/firefox-amo/unpacked/manifest.json`)
 - **Microsoft Edge:** Open `edge://extensions` -> enable **Developer mode** -> **Load unpacked** -> select `extension/`.
 - **Opera / Opera GX:** Open `opera://extensions` -> enable **Developer mode** -> **Load unpacked** -> select `extension/`.
 - **Chrome / Brave / Arc / Vivaldi:** Open `chrome://extensions` -> enable **Developer mode** -> **Load unpacked** -> select `extension/`.
