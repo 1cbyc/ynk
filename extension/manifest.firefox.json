@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ynk - Instagram, Threads, YouTube & Twitter Video Downloader",
   "short_name": "ynk",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Download Instagram, Threads, YouTube & Twitter/X videos, reels, Shorts & carousels via local ynk server or cloud mode.",
   "homepage_url": "https://ynk.nsisong.com",
   "browser_specific_settings": {
