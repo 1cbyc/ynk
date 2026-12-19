@@ -24,7 +24,6 @@ from ynk.core.adapter import (
     AuthenticationError,
     LoginRequiredError,
     NotFoundError,
-    PrivateProfileError,
     ProfileNotFoundError,
     RateLimitError,
 )
@@ -371,14 +370,26 @@ class TwitterAdapter:
         try:
             with self._ydl_factory(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
-        except DownloadError as exc:
+        except AdapterError:
+            raise
+        except Exception as exc:
             msg = str(exc).lower()
+            if "429" in msg or "too many requests" in msg or "rate limit" in msg:
+                raise RateLimitError(
+                    "Twitter/X is rate-limiting requests. Wait a few minutes or log in via "
+                    "`ynk login --platform twitter --from-browser auto`."
+                ) from exc
             if "login" in msg or "authenticate" in msg or "403" in msg:
                 raise LoginRequiredError(
                     "Twitter requires a logged-in session for this content. "
                     "Run `ynk login --platform twitter --from-browser auto`."
                 ) from exc
-            if "not found" in msg or "404" in msg or "unavailable" in msg:
+            if (
+                "not found" in msg
+                or "404" in msg
+                or "unavailable" in msg
+                or "not available" in msg
+            ):
                 return None
             raise AdapterError(f"Twitter info extraction failed: {exc}") from exc
         return info if isinstance(info, dict) else None
@@ -405,22 +416,21 @@ class TwitterAdapter:
         self._cookie_file = self._write_netscape_cookies(cookies)
 
     def _write_netscape_cookies(self, cookies: dict[str, str]) -> Path:
-        """Write a Netscape-format cookies.txt yt-dlp can read, return its path."""
-        tmp = tempfile.NamedTemporaryFile(
+        with tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".txt",
             prefix="ynk_twitter_cookies_",
             delete=False,
             encoding="utf-8",
-        )
-        tmp.write("# Netscape HTTP Cookie File\n")
-        for name, value in cookies.items():
-            for domain in (".x.com", ".twitter.com"):
-                tmp.write(
-                    f"{domain}\tTRUE\t/\tTRUE\t0\t{name}\t{value}\n"
-                )
-        tmp.close()
-        return Path(tmp.name)
+        ) as tmp:
+            tmp.write("# Netscape HTTP Cookie File\n")
+            for name, value in cookies.items():
+                for domain in (".x.com", ".twitter.com"):
+                    tmp.write(f"{domain}\tTRUE\t/\tTRUE\t0\t{name}\t{value}\n")
+            cookie_path = Path(tmp.name)
+        with contextlib.suppress(OSError):
+            os.chmod(cookie_path, 0o600)
+        return cookie_path
 
     def _verify_cookies(self, cookies: dict[str, str]) -> str | None:
         probe = requests.Session()
@@ -452,12 +462,20 @@ def _scrape_og_title(html_text: str) -> str | None:
     )
     if m:
         return m.group(1).strip()
-    m = re.search(r'<meta\s+property=["\']og:title["\']\s+content=["\']([^"\']+)["\']', html_text, re.IGNORECASE)
+    m = re.search(
+        r'<meta\s+property=["\']og:title["\']\s+content=["\']([^"\']+)["\']',
+        html_text,
+        re.IGNORECASE,
+    )
     return m.group(1).strip() if m else None
 
 
 def _scrape_og_image(html_text: str) -> str | None:
-    m = re.search(r'<meta\s+property=["\']og:image["\']\s+content=["\']([^"\']+)["\']', html_text, re.IGNORECASE)
+    m = re.search(
+        r'<meta\s+property=["\']og:image["\']\s+content=["\']([^"\']+)["\']',
+        html_text,
+        re.IGNORECASE,
+    )
     return m.group(1) if m else None
 
 

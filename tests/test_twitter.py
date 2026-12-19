@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import json
 import subprocess
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
-
 from ynk.config import Settings
 from ynk.core.adapter import (
     LoginRequiredError,
@@ -27,7 +25,6 @@ from ynk.core.models import (
     ProfileInfo,
     Source,
     Target,
-    VideoQuality,
     VideoVariant,
 )
 from ynk.core.ratelimit import RateLimiter
@@ -35,7 +32,6 @@ from ynk.core.resolver import ResolveError, resolve_many, resolve_one
 from ynk.core.twitter_adapter import TwitterAdapter
 from ynk.tests.fixtures.fake_adapter import FakeAdapter
 from ynk.web.server import create_app
-
 
 # ---------------------------------------------------------------------------
 # Minimal yt-dlp double
@@ -174,19 +170,39 @@ class _FakeTwitterAdapter:
     [
         (
             "https://x.com/elonmusk/status/1234567890123456789",
-            Target(kind="post", value="1234567890123456789", platform="twitter", username="elonmusk"),
+            Target(
+                kind="post",
+                value="1234567890123456789",
+                platform="twitter",
+                username="elonmusk",
+            ),
         ),
         (
             "https://twitter.com/elonmusk/status/1234567890123456789",
-            Target(kind="post", value="1234567890123456789", platform="twitter", username="elonmusk"),
+            Target(
+                kind="post",
+                value="1234567890123456789",
+                platform="twitter",
+                username="elonmusk",
+            ),
         ),
         (
             "https://www.x.com/elonmusk/status/1234567890123456789",
-            Target(kind="post", value="1234567890123456789", platform="twitter", username="elonmusk"),
+            Target(
+                kind="post",
+                value="1234567890123456789",
+                platform="twitter",
+                username="elonmusk",
+            ),
         ),
         (
             "x.com/elonmusk/status/1234567890123456789",
-            Target(kind="post", value="1234567890123456789", platform="twitter", username="elonmusk"),
+            Target(
+                kind="post",
+                value="1234567890123456789",
+                platform="twitter",
+                username="elonmusk",
+            ),
         ),
         (
             "https://x.com/i/web/status/1234567890123456789",
@@ -374,8 +390,8 @@ def test_download_engine_supports_twitter(tmp_path: Path) -> None:
     archive = Archive(tmp_path / "ynk.db")
     settings = Settings(
         output_dir=tmp_path / "downloads",
-        request_delay_min=0.0,
-        request_delay_max=0.0,
+        request_delay_min=0.5,
+        request_delay_max=0.5,
     )
     engine = DownloadEngine(
         fake_ig,
@@ -392,7 +408,11 @@ def test_download_engine_supports_twitter(tmp_path: Path) -> None:
     assert summary.failed == 0
 
     saved = (
-        tmp_path / "downloads" / "elonmusk" / "twitter" / "2026-06-01_120000_1234567890123456789.mp4"
+        tmp_path
+        / "downloads"
+        / "elonmusk"
+        / "twitter"
+        / "2026-06-01_120000_1234567890123456789.mp4"
     )
     assert saved.is_file()
     meta = json.loads(saved.with_suffix(".json").read_text(encoding="utf-8"))
@@ -407,8 +427,8 @@ def test_download_engine_twitter_profile(tmp_path: Path) -> None:
     archive = Archive(tmp_path / "ynk.db")
     settings = Settings(
         output_dir=tmp_path / "downloads",
-        request_delay_min=0.0,
-        request_delay_max=0.0,
+        request_delay_min=0.5,
+        request_delay_max=0.5,
     )
     engine = DownloadEngine(
         fake_ig,
@@ -432,7 +452,6 @@ def test_download_engine_twitter_profile(tmp_path: Path) -> None:
 
 
 def test_web_api_supports_twitter(tmp_path: Path) -> None:
-    from ynk.web.server import create_app
 
     fake_ig = FakeAdapter()
     fake_tw = _FakeTwitterAdapter()
@@ -491,7 +510,6 @@ def test_target_js_parses_twitter_urls() -> None:
         "const d = t.parseSupportedUrl('https://x.com/elonmusk');"
         # non-twitter URL should still parse as instagram/etc
         "const e = t.parseSupportedUrl('https://www.instagram.com/p/ABCDE12345/');"
-        // reserved path should return null
         "const f = t.parseSupportedUrl('https://x.com/login');"
         "console.log(JSON.stringify({a, b, c, d, e, f}));"
     )

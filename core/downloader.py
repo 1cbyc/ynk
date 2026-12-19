@@ -247,7 +247,7 @@ class DownloadEngine:
                     raw_items = list(
                         active_adapter.iter_profile_media(target.value, target_sources)
                     )
-                elif target.platform == "threads":
+                elif target.platform in {"threads", "twitter"}:
                     raw_items = active_adapter.get_post_media(
                         target.value, username=target.username
                     )
@@ -453,7 +453,7 @@ class DownloadEngine:
 
         if target.kind == "profile":
             raw_items = list(active_adapter.iter_profile_media(target.value, target_sources))
-        elif target.platform == "threads":
+        elif target.platform in {"threads", "twitter"}:
             raw_items = active_adapter.get_post_media(target.value, username=target.username)
         else:
             raw_items = active_adapter.get_post_media(target.value)

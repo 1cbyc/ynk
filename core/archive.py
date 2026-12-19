@@ -197,6 +197,7 @@ class Archive:
                     CASE
                         WHEN source = 'threads' THEN 'threads'
                         WHEN source = 'youtube' THEN 'youtube'
+                        WHEN source = 'twitter' THEN 'twitter'
                         ELSE 'instagram'
                     END AS platform,
                     username

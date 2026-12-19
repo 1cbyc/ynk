@@ -48,10 +48,12 @@ class JobManager:
         *,
         threads_adapter: Any | None = None,
         youtube_adapter: Any | None = None,
+        twitter_adapter: Any | None = None,
     ) -> None:
         self._adapter = adapter
         self._threads_adapter = threads_adapter
         self._youtube_adapter = youtube_adapter
+        self._twitter_adapter = twitter_adapter
         self._archive = archive
         self._settings = settings
         self._bus = event_bus
@@ -218,6 +220,7 @@ class JobManager:
                     settings,
                     threads_adapter=self._threads_adapter,
                     youtube_adapter=self._youtube_adapter,
+                    twitter_adapter=self._twitter_adapter,
                     event_bus=self._bus,
                     rate_limiter=limiter,
                 )

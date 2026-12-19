@@ -1,4 +1,4 @@
-"""Instagram, Meta Threads, YouTube, and Twitter/X input resolver for ynk. Built by github.com/1cbyc."""
+"""Instagram, Threads, YouTube & Twitter/X resolver for ynk. Built by github.com/1cbyc."""
 
 from __future__ import annotations
 

@@ -60,12 +60,12 @@ from ynk.core.models import DownloadOptions, JobRecord, JobStatus, Platform, Tar
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
 from ynk.core.threads_adapter import ThreadsAdapter
-from ynk.core.youtube_adapter import YouTubeAdapter
 from ynk.core.twitter_adapter import TwitterAdapter
+from ynk.core.youtube_adapter import YouTubeAdapter
 
 app = typer.Typer(
     name="ynk",
-    help="Local Instagram, Meta Threads, YouTube & Twitter/X video downloader (CLI + local web UI).",
+    help="Local Instagram, Threads, YouTube & Twitter/X video downloader (CLI + web UI).",
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="View or update ynk settings.")
@@ -416,7 +416,7 @@ def login(
         ),
     ] = None,
 ) -> None:
-    """Log in to Instagram, Meta Threads, YouTube, or Twitter/X via browser cookies or password (0600)."""
+    """Log in to Instagram, Threads, YouTube, or Twitter/X via cookies or password (0600)."""
     settings = load_settings()
     target_platform = platform.strip().lower()
     if target_platform not in {"instagram", "threads", "youtube", "twitter"}:
