@@ -418,6 +418,7 @@ def test_download_engine_supports_twitter(tmp_path: Path) -> None:
     meta = json.loads(saved.with_suffix(".json").read_text(encoding="utf-8"))
     assert meta["platform"] == "twitter"
     assert meta["source"] == "twitter"
+    assert archive.list_downloaded_profile_targets() == [("twitter", "elonmusk")]
     archive.close()
 
 

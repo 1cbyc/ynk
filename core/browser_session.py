@@ -537,7 +537,7 @@ def extract_youtube_cookies(
 
 
 def _has_twitter_session_cookies(cookies: dict[str, str]) -> bool:
-    return all(k in cookies for k in TWITTER_REQUIRED_COOKIES)
+    return all(bool(cookies.get(k)) for k in TWITTER_REQUIRED_COOKIES)
 
 
 def extract_twitter_cookies(

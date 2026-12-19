@@ -9,7 +9,7 @@ from ynk.core.models import Target
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 _TWITTER_HANDLE_RE = re.compile(r"^[A-Za-z0-9_]{1,50}$")
-_TWEET_ID_RE = re.compile(r"^\d{10,20}$")
+_TWEET_ID_RE = re.compile(r"^\d{1,20}$")
 _YOUTUBE_HANDLE_RE = re.compile(r"^[A-Za-z0-9._-]{2,64}$")
 _YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _YOUTUBE_PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
@@ -85,6 +85,11 @@ _TWITTER_RESERVED_PATHS = {
     "communities",
     "hashtag",
     "share",
+    "compose",
+    "account",
+    "premium",
+    "jobs",
+    "bookmarks",
 }
 _INSTAGRAM_HOSTS = {
     "instagram.com",
@@ -113,6 +118,7 @@ _TWITTER_HOSTS = {
     "twitter.com",
     "www.twitter.com",
     "mobile.twitter.com",
+    "m.twitter.com",
     "x.com",
     "www.x.com",
 }
@@ -137,6 +143,7 @@ _SCHEMELESS_PREFIXES = (
     "twitter.com/",
     "www.twitter.com/",
     "mobile.twitter.com/",
+    "m.twitter.com/",
     "x.com/",
     "www.x.com/",
 )
@@ -162,7 +169,7 @@ def resolve_one(raw: str) -> Target:
         prefix = "twitter:" if lower.startswith("twitter:") else "x:"
         return _resolve_twitter_shorthand(text[len(prefix) :], raw)
 
-    if "://" in text or lower.startswith(_SCHEMELESS_PREFIXES):
+    if "://" in text or lower.startswith(_SCHEMELESS_PREFIXES) or lower in _TWITTER_HOSTS:
         return _resolve_url(text)
 
     if text.startswith("/"):
@@ -389,22 +396,21 @@ def _resolve_twitter_path(path: str, raw: str) -> Target:
 
     first = segments[0].lower()
 
-    # /i/web/status/<id>  or  /i/status/<id>
-    if first == "i" and len(segments) >= 3 and segments[-2].lower() == "status":
+    if first == "i" and len(segments) >= 3 and segments[-2].lower() in {"status", "statuses"}:
         tweet_id = segments[-1]
         if not _TWEET_ID_RE.match(tweet_id):
             raise ResolveError(f"Invalid Twitter tweet ID in URL: {raw!r}")
         return Target(kind="post", value=tweet_id, platform="twitter")
 
-    # /<handle>/status/<id>
-    if len(segments) >= 3 and segments[1].lower() == "status":
+    if len(segments) >= 2 and segments[1].lower() in {"status", "statuses"}:
+        if len(segments) < 3 or not _TWEET_ID_RE.match(segments[2]):
+            raise ResolveError(f"Invalid Twitter tweet URL: {raw!r}")
         handle = segments[0].lstrip("@")
-        tweet_id = segments[2]
-        if not _TWITTER_HANDLE_RE.match(handle) or not _TWEET_ID_RE.match(tweet_id):
+        if not _TWITTER_HANDLE_RE.match(handle) or handle.lower() in _TWITTER_RESERVED_PATHS:
             raise ResolveError(f"Invalid Twitter tweet URL: {raw!r}")
         return Target(
             kind="post",
-            value=tweet_id,
+            value=segments[2],
             platform="twitter",
             username=handle.lower(),
         )

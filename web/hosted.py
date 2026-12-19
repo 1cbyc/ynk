@@ -100,19 +100,31 @@ def _format_hosted_error(raw_error: str | None) -> str | None:
         service = "YouTube"
     elif "threads" in lower:
         service = "Threads"
-    elif "twitter" in lower or "x.com" in lower:
+    elif "twitter" in lower or "x.com/" in lower or " x.com" in lower:
         service = "Twitter/X"
     else:
         service = "Instagram"
-    if "ynk login" in lower or "requires login" in lower or "401" in lower:
-        return (
-            f"{service} blocked anonymous access from the hosted server IP (login required). "
-            "Run `pip install ynk && ynk serve --open` locally to use your own IP and session."
-        )
-    if "rate-limit" in lower or "rate limit" in lower or "429" in lower or "please wait" in lower:
+    if (
+        "rate-limit" in lower
+        or "rate limit" in lower
+        or "http 429" in lower
+        or "http error 429" in lower
+        or "please wait" in lower
+    ):
         return (
             f"{service} is currently rate-limiting the hosted server IP. "
             "Wait a few minutes or run `pip install ynk && ynk serve --open` locally."
+        )
+    if (
+        "ynk login" in lower
+        or "requires login" in lower
+        or "login required" in lower
+        or "http 401" in lower
+        or "http error 401" in lower
+    ):
+        return (
+            f"{service} blocked anonymous access from the hosted server IP (login required). "
+            "Run `pip install ynk && ynk serve --open` locally to use your own IP and session."
         )
     return raw_error
 

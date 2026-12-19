@@ -311,13 +311,13 @@
     return null;
   }
 
-  const TWITTER_TWEET_ID_RE = /^\d{10,20}$/;
+  const TWITTER_TWEET_ID_RE = /^\d{1,20}$/;
   const TWITTER_HANDLE_RE = /^[A-Za-z0-9_]{1,50}$/;
   const TWITTER_RESERVED_SEGMENTS = new Set([
     "", "login", "logout", "signup", "search", "explore", "notifications",
     "messages", "settings", "home", "about", "privacy", "tos", "i",
     "intent", "help", "who_to_follow", "lists", "moments", "communities",
-    "hashtag", "share",
+    "hashtag", "share", "compose", "account", "premium", "jobs", "bookmarks",
   ]);
 
   function isValidTwitterHandle(name) {
@@ -342,9 +342,13 @@
     const segments = parsed.pathname.split("/").filter(Boolean);
     if (!segments.length) return null;
 
-    // /i/web/status/<id>  or  /i/status/<id>
     const first = segments[0].toLowerCase();
-    if (first === "i" && segments.length >= 3 && segments[segments.length - 2].toLowerCase() === "status") {
+    if (
+      first === "i" &&
+      segments.length >= 3 &&
+      (segments[segments.length - 2].toLowerCase() === "status" ||
+        segments[segments.length - 2].toLowerCase() === "statuses")
+    ) {
       const tweetId = segments[segments.length - 1];
       if (!TWITTER_TWEET_ID_RE.test(tweetId)) return null;
       return {
@@ -357,8 +361,11 @@
       };
     }
 
-    // /<handle>/status/<id>
-    if (segments.length >= 3 && segments[1].toLowerCase() === "status") {
+    if (
+      segments.length >= 2 &&
+      (segments[1].toLowerCase() === "status" || segments[1].toLowerCase() === "statuses")
+    ) {
+      if (segments.length < 3) return null;
       const handle = segments[0].replace(/^@/, "");
       const tweetId = segments[2];
       if (!isValidTwitterHandle(handle) || !TWITTER_TWEET_ID_RE.test(tweetId)) return null;

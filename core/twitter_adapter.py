@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
@@ -16,7 +17,7 @@ from typing import Any
 
 import requests
 import yt_dlp
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from ynk.config import get_twitter_session_file
 from ynk.core.adapter import (
@@ -27,7 +28,8 @@ from ynk.core.adapter import (
     ProfileNotFoundError,
     RateLimitError,
 )
-from ynk.core.models import MediaItem, ProfileInfo, Source, VideoVariant
+from ynk.core.models import MediaItem, ProfileInfo, Source, VideoQuality, VideoVariant
+from ynk.core.transcoder import ffmpeg_available
 
 logger = logging.getLogger("ynk.twitter_adapter")
 
@@ -46,7 +48,7 @@ _DEFAULT_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-_TWEET_ID_RE = re.compile(r"^\d{10,20}$")
+_TWEET_ID_RE = re.compile(r"^\d{1,20}$")
 _HANDLE_RE = re.compile(r"^[A-Za-z0-9_]{1,50}$")
 
 
@@ -62,14 +64,6 @@ class _SilentLogger:
 
 
 class TwitterAdapter:
-    """Twitter/X video adapter.
-
-    Single-tweet video download uses yt-dlp's Twitter extractor.
-    Session cookies (``auth_token`` + ``ct0``) unlock restricted content.
-    Profile iteration is not supported by Twitter's public web interface
-    without an API key; this adapter only supports single-tweet URLs.
-    """
-
     def __init__(
         self,
         session_username: str | None = None,
@@ -81,13 +75,9 @@ class TwitterAdapter:
         self._session = http_session or requests.Session()
         self._session.headers.update(_DEFAULT_HEADERS)
         self._username: str | None = None
-        self._cookie_file: Path | None = None
+        self._cookies: dict[str, str] = {}
         if session_username:
             self.load_session(session_username)
-
-    # ------------------------------------------------------------------
-    # Session management
-    # ------------------------------------------------------------------
 
     def get_logged_in_user(self) -> str | None:
         return self._username
@@ -102,12 +92,12 @@ class TwitterAdapter:
             cookies = payload.get("cookies") if isinstance(payload, dict) else None
             if not isinstance(cookies, dict) or not cookies:
                 return False
-            if not all(k in cookies for k in _TWITTER_REQUIRED_COOKIES):
+            if not all(bool(cookies.get(k)) for k in _TWITTER_REQUIRED_COOKIES):
                 return False
-            self._apply_cookies({str(k): str(v) for k, v in cookies.items()})
+            clean_cookies = {str(k): str(v) for k, v in cookies.items()}
+            self._apply_cookies(clean_cookies)
+            self._cookies = clean_cookies
             self._username = clean
-            # write a Netscape cookie file for yt-dlp
-            self._cookie_file = self._write_netscape_cookies(cookies)
             return True
         except Exception as exc:
             logger.warning("Failed to load Twitter session for %s: %s", clean, exc)
@@ -120,7 +110,7 @@ class TwitterAdapter:
         session_file: Path | None = None,
     ) -> str:
         clean_cookies = {str(k): str(v) for k, v in cookies.items() if k and v is not None}
-        missing = [k for k in _TWITTER_REQUIRED_COOKIES if k not in clean_cookies]
+        missing = [k for k in _TWITTER_REQUIRED_COOKIES if not clean_cookies.get(k)]
         if missing:
             raise AuthenticationError(
                 f"Browser cookies are missing Twitter session keys: {', '.join(missing)}. "
@@ -129,6 +119,7 @@ class TwitterAdapter:
         clean_hint = (username or "").strip().lstrip("@").lower()
         resolved = clean_hint or self._verify_cookies(clean_cookies) or "twitter-user"
         self._apply_cookies(clean_cookies)
+        self._cookies = clean_cookies
         self._save_session(resolved, clean_cookies, session_file)
         return resolved
 
@@ -142,11 +133,8 @@ class TwitterAdapter:
                 session_file = get_twitter_session_file(clean)
         if session_file is not None and session_file.exists():
             session_file.unlink()
-        if self._cookie_file is not None:
-            with contextlib.suppress(OSError):
-                self._cookie_file.unlink()
-            self._cookie_file = None
         self._username = None
+        self._cookies = {}
         self._session.cookies.clear()
 
     # ------------------------------------------------------------------
@@ -182,7 +170,7 @@ class TwitterAdapter:
             profile_pic_url=pic_url,
             media_count=0,
             is_private=False,
-            followed_by_viewer=self._username is not None,
+            followed_by_viewer=False,
             platform="twitter",
         )
 
@@ -215,18 +203,16 @@ class TwitterAdapter:
         del sources
         clean = username.strip().lstrip("@").lower()
         url = f"{TWITTER_BASE_URL}/{clean}/media"
-        opts = self._base_ydl_opts()
-        opts.update(
-            {
-                "extract_flat": True,
-                "playlistend": 50,
-            }
-        )
         try:
-            with self._ydl_factory(opts) as ydl:
+            with (
+                self._ydl_opts_context(extract_flat=True, playlistend=50) as opts,
+                self._ydl_factory(opts) as ydl,
+            ):
                 info = ydl.extract_info(url, download=False)
         except DownloadError as exc:
             msg = str(exc).lower()
+            if "429" in msg or "too many requests" in msg or "rate limit" in msg:
+                raise RateLimitError("Twitter/X is rate-limiting requests.") from exc
             if "login" in msg or "authenticate" in msg:
                 raise LoginRequiredError(
                     f"Twitter requires login to list @{clean}'s videos. "
@@ -248,11 +234,16 @@ class TwitterAdapter:
             if not tid or tid in seen:
                 continue
             seen.add(tid)
-            # entries from extract_flat carry minimal data; fetch each one
             entry_url = entry.get("url") or entry.get("webpage_url") or ""
             if not entry_url:
                 continue
-            full_info = self._yt_dlp_info(entry_url)
+            try:
+                full_info = self._yt_dlp_info(entry_url)
+            except (RateLimitError, LoginRequiredError):
+                raise
+            except AdapterError as exc:
+                logger.debug("Skipping failed tweet %s: %s", tid, exc)
+                continue
             if full_info is None:
                 continue
             items = _media_items_from_info(full_info, tweet_id=tid, fallback_username=clean)
@@ -269,33 +260,117 @@ class TwitterAdapter:
         on_progress: Callable[[int, int | None], None] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> int:
-        """Download a video URL to dest_path, returning bytes written."""
         try:
-            resp = self._session.get(url, stream=True, timeout=max(20.0, 60.0))
-            if resp.status_code == 429:
-                raise RateLimitError("Twitter returned HTTP 429 (rate limited).")
-            if resp.status_code == 401:
-                raise LoginRequiredError("Twitter returned HTTP 401 (login required).")
-            if resp.status_code == 404:
-                raise NotFoundError("Twitter media asset returned HTTP 404.")
-            resp.raise_for_status()
-            total_header = resp.headers.get("Content-Length")
-            total_bytes = int(total_header) if total_header and total_header.isdigit() else None
-            written = 0
-            with dest_path.open("wb") as fh:
-                for chunk in resp.iter_content(chunk_size=65536):
-                    if cancel_event is not None and cancel_event.is_set():
-                        break
-                    if chunk:
-                        fh.write(chunk)
-                        written += len(chunk)
-                        if on_progress is not None:
-                            on_progress(written, total_bytes)
-            return written
+            with self._session.get(url, stream=True, timeout=60.0) as resp:
+                if resp.status_code == 429:
+                    raise RateLimitError("Twitter returned HTTP 429 (rate limited).")
+                if resp.status_code == 401:
+                    raise LoginRequiredError("Twitter returned HTTP 401 (login required).")
+                if resp.status_code == 404:
+                    raise NotFoundError("Twitter media asset returned HTTP 404.")
+                resp.raise_for_status()
+                total_header = resp.headers.get("Content-Length")
+                total_bytes = (
+                    int(total_header) if total_header and total_header.isdigit() else None
+                )
+                written = 0
+                with dest_path.open("wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=65536):
+                        if cancel_event is not None and cancel_event.is_set():
+                            break
+                        if chunk:
+                            fh.write(chunk)
+                            written += len(chunk)
+                            if on_progress is not None:
+                                on_progress(written, total_bytes)
+                return written
         except AdapterError:
             raise
         except requests.RequestException as exc:
             raise AdapterError(f"Twitter download failed: {exc}") from exc
+
+    def download_media(
+        self,
+        item: MediaItem,
+        dest_path: Path,
+        *,
+        quality: VideoQuality = VideoQuality.BEST,
+        on_progress: Callable[[int, int | None], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> int:
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        has_ffmpeg = ffmpeg_available()
+        if quality == VideoQuality.MP3 and not has_ffmpeg:
+            raise AdapterError(
+                "MP3 conversion requires ffmpeg on your PATH. "
+                "Install ffmpeg (e.g. `brew install ffmpeg` or `apt install ffmpeg`)."
+            )
+
+        with tempfile.TemporaryDirectory(prefix="ynk-tw-", dir=str(dest_path.parent)) as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            outtmpl = str(tmp_root / "media.%(ext)s")
+
+            def _progress_hook(status: dict[str, Any]) -> None:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise DownloadCancelled("Download cancelled.")
+                if on_progress is None:
+                    return
+                if status.get("status") == "downloading":
+                    downloaded = _to_int(status.get("downloaded_bytes")) or 0
+                    total = _to_int(status.get("total_bytes")) or _to_int(
+                        status.get("total_bytes_estimate")
+                    )
+                    on_progress(downloaded, total)
+
+            extra: dict[str, Any] = {
+                "noplaylist": True,
+                "outtmpl": outtmpl,
+                "format": _twitter_format_selector(quality, has_ffmpeg=has_ffmpeg),
+                "progress_hooks": [_progress_hook],
+            }
+            if quality == VideoQuality.MP3:
+                extra["postprocessors"] = [
+                    {
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": "mp3",
+                        "preferredquality": "192",
+                    }
+                ]
+            elif has_ffmpeg:
+                extra["merge_output_format"] = "mp4"
+
+            tweet_url = item.post_url or f"{TWITTER_BASE_URL}/i/web/status/{item.shortcode}"
+            try:
+                with (
+                    self._ydl_opts_context(**extra) as opts,
+                    self._ydl_factory(opts) as ydl,
+                ):
+                    ydl.download([tweet_url])
+            except DownloadCancelled:
+                return 0
+            except DownloadError as exc:
+                msg = str(exc).lower()
+                if "429" in msg or "too many requests" in msg or "rate limit" in msg:
+                    raise RateLimitError("Twitter/X is rate-limiting requests.") from exc
+                if "login" in msg or "authenticate" in msg or "403" in msg:
+                    raise LoginRequiredError(
+                        "Twitter requires a logged-in session to download this video. "
+                        "Run `ynk login --platform twitter --from-browser auto`."
+                    ) from exc
+                if "not found" in msg or "404" in msg:
+                    raise NotFoundError(f"Tweet video not found: {tweet_url}") from exc
+                raise AdapterError(f"Twitter download failed: {exc}") from exc
+
+            if cancel_event is not None and cancel_event.is_set():
+                return 0
+
+            produced = _pick_downloaded_file(tmp_root, expect_mp3=(quality == VideoQuality.MP3))
+            if produced is None:
+                raise AdapterError(
+                    f"Twitter download produced no output file for {item.shortcode}."
+                )
+            shutil.move(str(produced), str(dest_path))
+            return dest_path.stat().st_size
 
     def download_tweet_video(
         self,
@@ -304,71 +379,51 @@ class TwitterAdapter:
         quality: str = "best",
         cancel_event: threading.Event | None = None,
     ) -> int:
-        """Download a tweet's video directly via yt-dlp into dest_path."""
-        opts = self._base_ydl_opts()
-        format_str = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
-        if quality == "720p":
-            format_str = "bestvideo[height<=720][ext=mp4]+bestaudio/best[height<=720]"
-        elif quality == "480p":
-            format_str = "bestvideo[height<=480][ext=mp4]+bestaudio/best[height<=480]"
-        elif quality == "360p":
-            format_str = "bestvideo[height<=360][ext=mp4]+bestaudio/best[height<=360]"
-
-        opts.update(
-            {
-                "format": format_str,
-                "outtmpl": str(dest_path.with_suffix("")),
-                "merge_output_format": "mp4",
-                "noplaylist": True,
-            }
+        valid_qualities = {v.value for v in VideoQuality}
+        q = VideoQuality(quality) if quality in valid_qualities else VideoQuality.BEST
+        dummy = MediaItem(
+            shortcode=dest_path.stem,
+            slide=0,
+            username="twitter",
+            source=Source.TWITTER,
+            video_url=tweet_url,
+            taken_at=datetime.now(timezone.utc),
+            post_url=tweet_url,
+            platform="twitter",
         )
+        return self.download_media(dummy, dest_path, quality=q, cancel_event=cancel_event)
 
-        written_ref: list[int] = [0]
-
-        def _progress_hook(d: dict[str, Any]) -> None:
-            if cancel_event is not None and cancel_event.is_set():
-                raise DownloadError("Cancelled by user")
-            if d.get("status") == "downloading":
-                written_ref[0] = int(d.get("downloaded_bytes") or 0)
-
-        opts["progress_hooks"] = [_progress_hook]
-
-        try:
-            with self._ydl_factory(opts) as ydl:
-                ydl.download([tweet_url])
-        except DownloadError as exc:
-            msg = str(exc).lower()
-            if "login" in msg or "authenticate" in msg or "403" in msg:
-                raise LoginRequiredError(
-                    "Twitter requires a logged-in session to download this video. "
-                    "Run `ynk login --platform twitter --from-browser auto`."
-                ) from exc
-            if "not found" in msg or "404" in msg:
-                raise NotFoundError(f"Tweet video not found: {tweet_url}") from exc
-            raise AdapterError(f"Twitter download failed: {exc}") from exc
-
-        return written_ref[0]
-
-    # ------------------------------------------------------------------
-    # Internals
-    # ------------------------------------------------------------------
-
-    def _base_ydl_opts(self) -> dict[str, Any]:
+    @contextlib.contextmanager
+    def _ydl_opts_context(self, **extra: Any) -> Iterator[dict[str, Any]]:
         opts: dict[str, Any] = {
             "quiet": True,
             "no_warnings": True,
             "logger": _SilentLogger(),
             "socket_timeout": 30,
         }
-        if self._cookie_file is not None and self._cookie_file.exists():
-            opts["cookiefile"] = str(self._cookie_file)
-        return opts
+        opts.update(extra)
+        if not self._cookies:
+            yield opts
+            return
+        with tempfile.TemporaryDirectory(prefix="ynk-tw-cookies-") as tmp_dir:
+            with contextlib.suppress(OSError):
+                os.chmod(tmp_dir, 0o700)
+            cookie_path = Path(tmp_dir) / "cookies.txt"
+            fd = os.open(cookie_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write("# Netscape HTTP Cookie File\n")
+                for name, value in self._cookies.items():
+                    for domain in (".x.com", ".twitter.com"):
+                        handle.write(f"{domain}\tTRUE\t/\tTRUE\t0\t{name}\t{value}\n")
+            opts["cookiefile"] = str(cookie_path)
+            yield opts
 
     def _yt_dlp_info(self, url: str) -> dict[str, Any] | None:
-        opts = self._base_ydl_opts()
-        opts["noplaylist"] = True
         try:
-            with self._ydl_factory(opts) as ydl:
+            with (
+                self._ydl_opts_context(noplaylist=True) as opts,
+                self._ydl_factory(opts) as ydl,
+            ):
                 info = ydl.extract_info(url, download=False)
         except AdapterError:
             raise
@@ -408,29 +463,12 @@ class TwitterAdapter:
     ) -> None:
         target_file = session_file or get_twitter_session_file(username)
         target_file.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"username": username, "cookies": cookies}
-        target_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        with contextlib.suppress(OSError):
-            os.chmod(target_file, 0o600)
+        payload = json.dumps({"username": username, "cookies": cookies}, indent=2)
+        fd = os.open(target_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        os.chmod(target_file, 0o600)
         self._username = username
-        self._cookie_file = self._write_netscape_cookies(cookies)
-
-    def _write_netscape_cookies(self, cookies: dict[str, str]) -> Path:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            suffix=".txt",
-            prefix="ynk_twitter_cookies_",
-            delete=False,
-            encoding="utf-8",
-        ) as tmp:
-            tmp.write("# Netscape HTTP Cookie File\n")
-            for name, value in cookies.items():
-                for domain in (".x.com", ".twitter.com"):
-                    tmp.write(f"{domain}\tTRUE\t/\tTRUE\t0\t{name}\t{value}\n")
-            cookie_path = Path(tmp.name)
-        with contextlib.suppress(OSError):
-            os.chmod(cookie_path, 0o600)
-        return cookie_path
 
     def _verify_cookies(self, cookies: dict[str, str]) -> str | None:
         probe = requests.Session()
@@ -518,7 +556,10 @@ def _media_items_from_info(
             continue
         vcodec = fmt.get("vcodec") or ""
         if vcodec == "none":
-            continue  # audio-only
+            continue
+        protocol = str(fmt.get("protocol") or "").lower()
+        if "m3u8" in protocol or url.split("?")[0].lower().endswith(".m3u8"):
+            continue
         seen_urls.add(url)
         variants.append(
             VideoVariant(
@@ -560,6 +601,37 @@ def _media_items_from_info(
             platform="twitter",
         )
     ]
+
+
+def _twitter_format_selector(quality: VideoQuality, *, has_ffmpeg: bool) -> str:
+    if quality == VideoQuality.MP3:
+        return "bestaudio/best"
+    if quality == VideoQuality.BEST:
+        if has_ffmpeg:
+            return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
+        return "best[ext=mp4]/best"
+    height = {"720p": 720, "480p": 480, "360p": 360}[quality.value]
+    if has_ffmpeg:
+        return (
+            f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
+            f"bestvideo[height<={height}]+bestaudio/"
+            f"best[height<={height}][ext=mp4]/best[height<={height}]/best"
+        )
+    return f"best[height<={height}][ext=mp4]/best[height<={height}]/best"
+
+
+def _pick_downloaded_file(root: Path, *, expect_mp3: bool) -> Path | None:
+    files = [p for p in sorted(root.iterdir()) if p.is_file() and not p.name.endswith(".part")]
+    if not files:
+        return None
+    if expect_mp3:
+        for path in files:
+            if path.suffix.lower() == ".mp3":
+                return path
+    for path in files:
+        if path.suffix.lower() in {".mp4", ".m4v", ".mkv", ".webm"}:
+            return path
+    return files[0]
 
 
 def _to_int(value: Any) -> int | None:

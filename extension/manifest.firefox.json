@@ -3,7 +3,7 @@
   "name": "ynk - Instagram, Threads, YouTube & Twitter Video Downloader",
   "short_name": "ynk",
   "version": "0.1.5",
-  "description": "Download public Instagram, Meta Threads, YouTube & Twitter/X videos, reels, Shorts, and carousels using your local ynk server or cloud mode.",
+  "description": "Download Instagram, Threads, YouTube & Twitter/X videos, reels, Shorts & carousels via local ynk server or cloud mode.",
   "homepage_url": "https://ynk.nsisong.com",
   "browser_specific_settings": {
     "gecko": {
@@ -55,6 +55,7 @@
         "https://youtu.be/*",
         "https://twitter.com/*",
         "https://www.twitter.com/*",
+        "https://mobile.twitter.com/*",
         "https://x.com/*",
         "https://www.x.com/*"
       ],
@@ -85,6 +86,7 @@
     "https://youtu.be/*",
     "https://twitter.com/*",
     "https://www.twitter.com/*",
+    "https://mobile.twitter.com/*",
     "https://x.com/*",
     "https://www.x.com/*",
     "http://127.0.0.1/*",
