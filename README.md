@@ -1,6 +1,6 @@
 # ynk
 
-Local Instagram, Meta Threads & YouTube video downloader with a CLI, local web UI, and browser extensions.
+Local Instagram, Meta Threads, YouTube & Twitter/X video downloader with a CLI, local web UI, and browser extensions.
 
 Built by [github.com/1cbyc](https://github.com/1cbyc). Docs at [ynk.nsisong.com](https://ynk.nsisong.com).
 
@@ -21,6 +21,7 @@ Give `ynk` an Instagram or Meta Threads username, profile URL, or single post/re
 | Meta Threads public profiles | yes | no\* |
 | YouTube videos, Shorts & livestreams (`youtube.com` / `youtu.be`) | yes | no\* |
 | YouTube channels (`/@handle`, `/channel/UC...`) & playlists | yes | no\* |
+| Twitter/X tweet videos (`x.com` / `twitter.com`) & public timelines | yes | no\* |
 | Stories | `--stories` | **yes** |
 | Highlights | `--highlights` | **yes** |
 | Tagged posts | `--tagged` | no\* |
@@ -91,10 +92,15 @@ ynk get https://www.youtube.com/watch?v=VIDEO_ID -q 720p
 ynk get https://youtu.be/VIDEO_ID -q mp3
 ynk get https://www.youtube.com/@mkbhd --limit 5
 
-# Import your local browser Instagram, Threads, or YouTube session (0600 permissions)
+# Download Twitter/X tweet videos or public timelines
+ynk get https://x.com/username/status/1234567890123456789
+ynk get twitter:username --limit 5
+
+# Import your local browser Instagram, Threads, YouTube, or Twitter/X session (0600 permissions)
 ynk login --from-browser auto
 ynk login --platform threads --from-browser auto
 ynk login --platform youtube --from-browser auto
+ynk login --platform twitter --from-browser auto
 
 # Or log in interactively with password + 2FA
 ynk login your_username

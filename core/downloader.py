@@ -36,6 +36,7 @@ from ynk.core.models import (
 from ynk.core.ratelimit import RateLimiter
 from ynk.core.threads_adapter import ThreadsAdapter
 from ynk.core.transcoder import select_stream_url, transcode_media
+from ynk.core.twitter_adapter import TwitterAdapter
 from ynk.core.youtube_adapter import YouTubeAdapter
 
 logger = logging.getLogger("ynk.downloader")
@@ -202,12 +203,14 @@ class DownloadEngine:
         *,
         threads_adapter: Any | None = None,
         youtube_adapter: Any | None = None,
+        twitter_adapter: Any | None = None,
         event_bus: EventBus | None = None,
         rate_limiter: RateLimiter | None = None,
     ) -> None:
         self.adapter = adapter
         self.threads_adapter: Any | None = threads_adapter
         self.youtube_adapter: Any | None = youtube_adapter
+        self.twitter_adapter: Any | None = twitter_adapter
         self.archive = archive
         self.settings = settings
         self.events = event_bus or EventBus()
@@ -225,6 +228,10 @@ class DownloadEngine:
             if self.youtube_adapter is None:
                 self.youtube_adapter = YouTubeAdapter()
             return self.youtube_adapter
+        if platform == "twitter":
+            if self.twitter_adapter is None:
+                self.twitter_adapter = TwitterAdapter()
+            return self.twitter_adapter
         return self.adapter
 
     def preview(self, targets: list[Target], options: DownloadOptions) -> list[TargetPreview]:
@@ -240,7 +247,7 @@ class DownloadEngine:
                     raw_items = list(
                         active_adapter.iter_profile_media(target.value, target_sources)
                     )
-                elif target.platform == "threads":
+                elif target.platform in {"threads", "twitter"}:
                     raw_items = active_adapter.get_post_media(
                         target.value, username=target.username
                     )
@@ -446,7 +453,7 @@ class DownloadEngine:
 
         if target.kind == "profile":
             raw_items = list(active_adapter.iter_profile_media(target.value, target_sources))
-        elif target.platform == "threads":
+        elif target.platform in {"threads", "twitter"}:
             raw_items = active_adapter.get_post_media(target.value, username=target.username)
         else:
             raw_items = active_adapter.get_post_media(target.value)
@@ -551,6 +558,8 @@ def _sources_for_platform(platform: str, sources: set[Source]) -> set[Source]:
         return {Source.THREADS}
     if platform == "youtube":
         return {Source.YOUTUBE}
+    if platform == "twitter":
+        return {Source.TWITTER}
     return sources
 
 

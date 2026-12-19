@@ -19,8 +19,10 @@ from ynk.core.adapter import AdapterError
 INSTAGRAM_DOMAIN = "instagram.com"
 THREADS_DOMAINS = ("threads.com", "threads.net")
 YOUTUBE_DOMAINS = ("youtube.com", "google.com")
+TWITTER_DOMAINS = ("x.com", "twitter.com")
 REQUIRED_COOKIES = ("sessionid", "csrftoken")
 YOUTUBE_ANY_COOKIES = ("SAPISID", "SID", "LOGIN_INFO", "__Secure-3PAPISID")
+TWITTER_REQUIRED_COOKIES = ("auth_token", "ct0")
 
 
 class BrowserSessionError(AdapterError):
@@ -531,4 +533,24 @@ def extract_youtube_cookies(
         site_hint="youtube.com",
         cookie_hint="`SAPISID` / `SID` / `LOGIN_INFO`",
         validator=_has_youtube_session_cookies,
+    )
+
+
+def _has_twitter_session_cookies(cookies: dict[str, str]) -> bool:
+    return all(bool(cookies.get(k)) for k in TWITTER_REQUIRED_COOKIES)
+
+
+def extract_twitter_cookies(
+    browser: str = "auto",
+    *,
+    cookie_file: Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    return _extract_cookies_for_service(
+        browser,
+        cookie_file=cookie_file,
+        domains=TWITTER_DOMAINS,
+        service_label="Twitter/X",
+        site_hint="x.com",
+        cookie_hint="`auth_token` / `ct0`",
+        validator=_has_twitter_session_cookies,
     )

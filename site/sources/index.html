@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sources &amp; Media | ynk</title>
-  <meta name="description" content="Supported Instagram, Meta Threads, and YouTube video sources, login requirements, output folder hierarchy, and filename templates in ynk." />
+  <meta name="description" content="Supported Instagram, Meta Threads, YouTube, and Twitter/X video sources, login requirements, output folder hierarchy, and filename templates in ynk." />
   <link rel="canonical" href="https://ynk.nsisong.com/sources/" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M16 7v12m0 0-5-5m5 5 5-5M9 24h14' stroke='%23E1306C' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/style.css" />
@@ -90,7 +90,7 @@
     <article class="doc-content">
       <header class="doc-header">
         <h1>Sources &amp; Media</h1>
-        <p>What <code>ynk</code> downloads from Instagram, Meta Threads, and YouTube, what requires a login, and how videos are organized on disk.</p>
+        <p>What <code>ynk</code> downloads from Instagram, Meta Threads, YouTube, and Twitter/X, what requires a login, and how videos are organized on disk.</p>
       </header>
 
       <section id="matrix" class="doc-section">
@@ -167,6 +167,16 @@
                 <td><span class="badge badge-ok">Yes</span></td>
                 <td>No*</td>
               </tr>
+              <tr>
+                <td>Twitter/X tweet videos (<code>x.com</code> / <code>twitter.com</code> status URLs)</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
+              <tr>
+                <td>Twitter/X public profile media timelines (<code>twitter:handle</code> / <code>x:handle</code>)</td>
+                <td><span class="badge badge-ok">Yes</span></td>
+                <td>No*</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -198,7 +208,11 @@ ynk get https://www.threads.com/@username threads:@username
 ynk get https://www.youtube.com/watch?v=VIDEO_ID https://youtu.be/VIDEO_ID
 ynk get https://www.youtube.com/shorts/VIDEO_ID -q mp3
 ynk get https://www.youtube.com/@mkbhd --limit 5
-ynk get https://www.youtube.com/playlist?list=PLAYLIST_ID</code></pre>
+ynk get https://www.youtube.com/playlist?list=PLAYLIST_ID
+
+# Twitter/X tweet videos and public timelines
+ynk get https://x.com/username/status/1234567890123456789
+ynk get twitter:username x:username --limit 5</code></pre>
           <button type="button" class="copy-btn" data-copy-target="cmd-inputs">Copy</button>
         </div>
       </section>
@@ -217,6 +231,8 @@ ynk get https://www.youtube.com/playlist?list=PLAYLIST_ID</code></pre>
     │   └── 2026-02-06_091500_C9tHrEaD123.mp4
     ├── youtube/
     │   └── 2026-02-08_180000_dQw4w9WgXcQ.mp4
+    ├── twitter/
+    │   └── 2026-02-09_120000_1234567890123456789.mp4
     ├── stories/
     └── highlights/
         └── Behind_The_Scenes/</code></pre>
@@ -237,10 +253,10 @@ ynk get https://www.youtube.com/playlist?list=PLAYLIST_ID</code></pre>
             </thead>
             <tbody>
               <tr><td><code>{date}</code></td><td>UTC timestamp formatted as <code>YYYY-MM-DD_HHMMSS</code></td></tr>
-              <tr><td><code>{shortcode}</code></td><td>Instagram, Threads, or YouTube video/post ID</td></tr>
+              <tr><td><code>{shortcode}</code></td><td>Instagram, Threads, YouTube, or Twitter/X video/tweet ID</td></tr>
               <tr><td><code>{slide}</code></td><td><code>_slideN</code> for carousel items, empty otherwise</td></tr>
-              <tr><td><code>{username}</code></td><td>Sanitized profile or channel handle</td></tr>
-              <tr><td><code>{source}</code></td><td><code>posts</code>, <code>reels</code>, <code>threads</code>, <code>youtube</code>, <code>stories</code>, <code>highlights</code>, or <code>tagged</code></td></tr>
+              <tr><td><code>{username}</code></td><td>Sanitized profile, channel, or handle</td></tr>
+              <tr><td><code>{source}</code></td><td><code>posts</code>, <code>reels</code>, <code>threads</code>, <code>youtube</code>, <code>twitter</code>, <code>stories</code>, <code>highlights</code>, or <code>tagged</code></td></tr>
               <tr><td><code>{caption_short}</code></td><td>First 40 sanitized characters of the caption</td></tr>
             </tbody>
           </table>

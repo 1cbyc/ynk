@@ -100,17 +100,31 @@ def _format_hosted_error(raw_error: str | None) -> str | None:
         service = "YouTube"
     elif "threads" in lower:
         service = "Threads"
+    elif "twitter" in lower or "x.com/" in lower or " x.com" in lower:
+        service = "Twitter/X"
     else:
         service = "Instagram"
-    if "ynk login" in lower or "requires login" in lower or "401" in lower:
-        return (
-            f"{service} blocked anonymous access from the hosted server IP (login required). "
-            "Run `pip install ynk && ynk serve --open` locally to use your own IP and session."
-        )
-    if "rate-limit" in lower or "rate limit" in lower or "429" in lower or "please wait" in lower:
+    if (
+        "rate-limit" in lower
+        or "rate limit" in lower
+        or "http 429" in lower
+        or "http error 429" in lower
+        or "please wait" in lower
+    ):
         return (
             f"{service} is currently rate-limiting the hosted server IP. "
             "Wait a few minutes or run `pip install ynk && ynk serve --open` locally."
+        )
+    if (
+        "ynk login" in lower
+        or "requires login" in lower
+        or "login required" in lower
+        or "http 401" in lower
+        or "http error 401" in lower
+    ):
+        return (
+            f"{service} blocked anonymous access from the hosted server IP (login required). "
+            "Run `pip install ynk && ynk serve --open` locally to use your own IP and session."
         )
     return raw_error
 
@@ -160,11 +174,13 @@ class HostedJobStore:
         *,
         threads_adapter: Any | None = None,
         youtube_adapter: Any | None = None,
+        twitter_adapter: Any | None = None,
         ttl_seconds: int = JOB_TTL_SECONDS,
     ) -> None:
         self._adapter = adapter
         self._threads_adapter = threads_adapter
         self._youtube_adapter = youtube_adapter
+        self._twitter_adapter = twitter_adapter
         self._settings = settings
         self._temp_root = temp_root
         self._temp_root.mkdir(parents=True, exist_ok=True)
@@ -426,6 +442,7 @@ class HostedJobStore:
                 ephemeral_settings,
                 threads_adapter=self._threads_adapter,
                 youtube_adapter=self._youtube_adapter,
+                twitter_adapter=self._twitter_adapter,
                 event_bus=self._bus,
                 rate_limiter=limiter,
             )
@@ -481,6 +498,7 @@ def register_hosted_routes(
     settings: Settings,
     threads_adapter: Any | None = None,
     youtube_adapter: Any | None = None,
+    twitter_adapter: Any | None = None,
     preview_limiter: IpRateLimiter | None = None,
     download_limiter: IpRateLimiter | None = None,
 ) -> None:
@@ -523,6 +541,7 @@ def register_hosted_routes(
                 settings,
                 threads_adapter=threads_adapter,
                 youtube_adapter=youtube_adapter,
+                twitter_adapter=twitter_adapter,
                 event_bus=store.event_bus,
                 rate_limiter=RateLimiter(settings.request_delay_min, settings.request_delay_max),
             )

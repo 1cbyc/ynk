@@ -96,16 +96,16 @@
 
       <section id="summary" class="doc-section">
         <h2>Summary</h2>
-        <p><code>ynk</code> is an open-source Instagram, Meta Threads, and YouTube video archiver designed to run with minimal data handling. We do not collect analytics, track your browsing history, read your cookies, store passwords, or sell or share any user data with third parties.</p>
+        <p><code>ynk</code> is an open-source Instagram, Meta Threads, YouTube, and Twitter/X video archiver designed to run with minimal data handling. We do not collect analytics, track your browsing history, store passwords, or sell or share any user data with third parties. Browser extensions never access your cookies; optional local CLI cookie import (<code>ynk login --from-browser</code>) stays strictly on your machine with <code>0600</code> permissions and is never sent to any <code>ynk</code> server.</p>
       </section>
 
       <section id="data" class="doc-section">
         <h2>What data is processed</h2>
-        <p>The browser extensions only read an Instagram, Meta Threads, or YouTube page URL or link when you open the popup, click the floating download button on <code>instagram.com</code>, <code>threads.com</code>, <code>threads.net</code>, <code>youtube.com</code>, or <code>youtu.be</code>, or choose "Download video with ynk" from the right-click menu.</p>
+        <p>The browser extensions only read an Instagram, Meta Threads, YouTube, or Twitter/X page URL or link when you open the popup, click the floating download button on <code>instagram.com</code>, <code>threads.com</code>, <code>threads.net</code>, <code>youtube.com</code>, <code>youtu.be</code>, <code>x.com</code>, or <code>twitter.com</code>, or choose "Download video with ynk" from the right-click menu.</p>
         <div class="card-grid">
           <div class="info-card">
             <h3>Local mode</h3>
-            <p>When your local <code>ynk serve</code> instance is running on <code>127.0.0.1</code>, submitted Instagram, Threads, and YouTube URLs and usernames are sent only to your own computer. No external server receives your request.</p>
+            <p>When your local <code>ynk serve</code> instance is running on <code>127.0.0.1</code>, submitted Instagram, Threads, YouTube, and Twitter/X URLs and usernames are sent only to your own computer. No external server receives your request.</p>
           </div>
           <div class="info-card">
             <h3>Cloud mode</h3>
@@ -130,12 +130,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td><code>activeTab</code></td><td>Detect the active Instagram, Meta Threads, or YouTube video, Short, reel, playlist, or channel URL when you open the popup.</td></tr>
+              <tr><td><code>activeTab</code></td><td>Detect the active Instagram, Meta Threads, YouTube, or Twitter/X video, Short, reel, tweet, playlist, or profile URL when you open the popup.</td></tr>
               <tr><td><code>storage</code></td><td>Save your extension preferences and recent job list locally in your browser.</td></tr>
               <tr><td><code>downloads</code></td><td>Save downloaded MP4, MP3, or ZIP files to your browser Downloads folder in Cloud mode.</td></tr>
-              <tr><td><code>contextMenus</code></td><td>Provide the "Download video with ynk" right-click option on Instagram, Meta Threads, and YouTube pages and links.</td></tr>
+              <tr><td><code>contextMenus</code></td><td>Provide the "Download video with ynk" right-click option on Instagram, Meta Threads, YouTube, and Twitter/X pages and links.</td></tr>
               <tr><td><code>notifications</code></td><td>Notify you when a background download completes or encounters an error.</td></tr>
-              <tr><td>Host access</td><td>Inject the optional floating button on <code>instagram.com</code>, <code>threads.com</code>, <code>threads.net</code>, <code>youtube.com</code>, and <code>youtu.be</code>, and communicate with your local <code>ynk serve</code> server or the hosted downloader API.</td></tr>
+              <tr><td>Host access</td><td>Inject the optional floating button on <code>instagram.com</code>, <code>threads.com</code>, <code>threads.net</code>, <code>youtube.com</code>, <code>youtu.be</code>, <code>x.com</code>, and <code>twitter.com</code>, and communicate with your local <code>ynk serve</code> server or the hosted downloader API.</td></tr>
             </tbody>
           </table>
         </div>

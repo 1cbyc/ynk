@@ -30,6 +30,7 @@ from ynk.config import (
     get_db_path,
     get_session_file,
     get_threads_session_file,
+    get_twitter_session_file,
     get_youtube_session_file,
     load_settings,
     save_settings,
@@ -47,6 +48,7 @@ from ynk.core.browser_session import (
     detect_browsers,
     extract_instagram_cookies,
     extract_threads_cookies,
+    extract_twitter_cookies,
     extract_youtube_cookies,
 )
 from ynk.core.downloader import DownloadEngine
@@ -56,6 +58,7 @@ from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
 from ynk.core.threads_adapter import ThreadsAdapter
 from ynk.core.transcoder import ffmpeg_available
+from ynk.core.twitter_adapter import TwitterAdapter
 from ynk.core.youtube_adapter import YouTubeAdapter
 from ynk.web.hosted import HostedJobStore, IpRateLimiter, register_hosted_routes
 from ynk.web.jobs import JobManager
@@ -154,6 +157,7 @@ def create_app(
     adapter: InstagramAdapter | None = None,
     threads_adapter: Any | None = None,
     youtube_adapter: Any | None = None,
+    twitter_adapter: Any | None = None,
     archive: Archive | None = None,
     settings: Settings | None = None,
     csrf_token: str | None = None,
@@ -220,6 +224,17 @@ def create_app(
     else:
         active_youtube_adapter = youtube_adapter
 
+    if twitter_adapter is None:
+        real_twitter = TwitterAdapter()
+        if current_settings.active_twitter_session_user:
+            twsf = get_twitter_session_file(current_settings.active_twitter_session_user)
+            if twsf.exists():
+                with contextlib.suppress(AdapterError):
+                    real_twitter.load_session(current_settings.active_twitter_session_user, twsf)
+        active_twitter_adapter: Any = real_twitter
+    else:
+        active_twitter_adapter = twitter_adapter
+
     bus = EventBus()
     job_manager = JobManager(
         active_adapter,
@@ -228,6 +243,7 @@ def create_app(
         bus,
         threads_adapter=active_threads_adapter,
         youtube_adapter=active_youtube_adapter,
+        twitter_adapter=active_twitter_adapter,
     )
     hosted_store: HostedJobStore | None = None
     if is_hosted:
@@ -240,6 +256,7 @@ def create_app(
             tmp_root,
             threads_adapter=active_threads_adapter,
             youtube_adapter=active_youtube_adapter,
+            twitter_adapter=active_twitter_adapter,
         )
 
     @contextlib.asynccontextmanager
@@ -287,6 +304,7 @@ def create_app(
     app.state.adapter = active_adapter
     app.state.threads_adapter = active_threads_adapter
     app.state.youtube_adapter = active_youtube_adapter
+    app.state.twitter_adapter = active_twitter_adapter
     app.state.event_bus = bus
     app.state.job_manager = job_manager
     app.state.hosted_mode = is_hosted
@@ -403,7 +421,7 @@ def create_app(
             "mode": "hosted" if is_hosted else "local",
             "ffmpeg": ffmpeg_available(),
             "qualities": [q.value for q in VideoQuality],
-            "platforms": ["instagram", "threads", "youtube"],
+            "platforms": ["instagram", "threads", "youtube", "twitter"],
         }
 
     if is_hosted and hosted_store is not None:
@@ -414,6 +432,7 @@ def create_app(
             settings=current_settings,
             threads_adapter=active_threads_adapter,
             youtube_adapter=active_youtube_adapter,
+            twitter_adapter=active_twitter_adapter,
             preview_limiter=hosted_preview_limiter,
             download_limiter=hosted_download_limiter,
         )
@@ -431,6 +450,7 @@ def create_app(
             cur,
             threads_adapter=app.state.threads_adapter,
             youtube_adapter=app.state.youtube_adapter,
+            twitter_adapter=app.state.twitter_adapter,
             event_bus=app.state.event_bus,
             rate_limiter=RateLimiter(cur.request_delay_min, cur.request_delay_max),
         )
@@ -527,6 +547,7 @@ def create_app(
         username = active.get_logged_in_user()
         threads_user = app.state.threads_adapter.get_logged_in_user()
         youtube_user = app.state.youtube_adapter.get_logged_in_user()
+        twitter_user = app.state.twitter_adapter.get_logged_in_user()
         return {
             "logged_in": username is not None,
             "username": username,
@@ -537,6 +558,10 @@ def create_app(
             "youtube": {
                 "logged_in": youtube_user is not None,
                 "username": youtube_user,
+            },
+            "twitter": {
+                "logged_in": twitter_user is not None,
+                "username": twitter_user,
             },
         }
 
@@ -554,6 +579,9 @@ def create_app(
         elif body.platform == "youtube":
             extractor = extract_youtube_cookies
             target_adapter = app.state.youtube_adapter
+        elif body.platform == "twitter":
+            extractor = extract_twitter_cookies
+            target_adapter = app.state.twitter_adapter
         else:
             extractor = extract_instagram_cookies
             target_adapter = app.state.adapter
@@ -574,6 +602,8 @@ def create_app(
             cur.active_threads_session_user = resolved_user
         elif body.platform == "youtube":
             cur.active_youtube_session_user = resolved_user
+        elif body.platform == "twitter":
+            cur.active_twitter_session_user = resolved_user
         else:
             app.state.pending_2fa_user = None
             cur.active_session_user = resolved_user
@@ -652,6 +682,14 @@ def create_app(
             )
             app.state.youtube_adapter.logout(y_session_file)
             cur.active_youtube_session_user = None
+        if target_platform in {"twitter", "all"}:
+            tw_session_file = (
+                get_twitter_session_file(cur.active_twitter_session_user)
+                if cur.active_twitter_session_user
+                else None
+            )
+            app.state.twitter_adapter.logout(tw_session_file)
+            cur.active_twitter_session_user = None
         save_settings(cur)
         return {"ok": True}
 

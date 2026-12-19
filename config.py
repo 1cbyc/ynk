@@ -24,6 +24,7 @@ class Settings(BaseModel):
     active_session_user: str | None = None
     active_threads_session_user: str | None = None
     active_youtube_session_user: str | None = None
+    active_twitter_session_user: str | None = None
 
     @field_validator("output_dir", mode="after")
     @classmethod
@@ -58,19 +59,26 @@ def get_sessions_dir() -> Path:
     return sessions_dir
 
 
-def get_session_file(username: str) -> Path:
+def _safe_session_slug(username: str) -> str:
     clean = username.strip().lstrip("@").lower()
-    return get_sessions_dir() / f"session-{clean}"
+    slug = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in clean).strip("._-")
+    return slug or "user"
+
+
+def get_session_file(username: str) -> Path:
+    return get_sessions_dir() / f"session-{_safe_session_slug(username)}"
 
 
 def get_threads_session_file(username: str) -> Path:
-    clean = username.strip().lstrip("@").lower()
-    return get_sessions_dir() / f"threads-session-{clean}.json"
+    return get_sessions_dir() / f"threads-session-{_safe_session_slug(username)}.json"
 
 
 def get_youtube_session_file(username: str) -> Path:
-    clean = username.strip().lstrip("@").lower()
-    return get_sessions_dir() / f"youtube-session-{clean}.txt"
+    return get_sessions_dir() / f"youtube-session-{_safe_session_slug(username)}.txt"
+
+
+def get_twitter_session_file(username: str) -> Path:
+    return get_sessions_dir() / f"twitter-session-{_safe_session_slug(username)}.json"
 
 
 def load_settings() -> Settings:

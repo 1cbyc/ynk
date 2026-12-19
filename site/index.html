@@ -4,10 +4,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ynk - Local Instagram, Threads &amp; YouTube Video Downloader</title>
-  <meta name="description" content="Local Instagram, Meta Threads &amp; YouTube video downloader with a Typer CLI, FastAPI web UI, and browser extensions. Downloads videos, Shorts, reels, and MP3 audio with SQLite deduplication." />
-  <meta property="og:title" content="ynk - Local Instagram, Threads &amp; YouTube Video Downloader" />
-  <meta property="og:description" content="Archive Instagram, Meta Threads &amp; YouTube videos, Shorts, reels, carousels, playlists, stories, and highlights locally via CLI, web UI, or browser extension." />
+  <title>ynk - Local Instagram, Threads, YouTube &amp; X Video Downloader</title>
+  <meta name="description" content="Local Instagram, Meta Threads, YouTube &amp; Twitter/X video downloader with a Typer CLI, FastAPI web UI, and browser extensions. Downloads videos, Shorts, reels, tweets, and MP3 audio with SQLite deduplication." />
+  <meta property="og:title" content="ynk - Local Instagram, Threads, YouTube &amp; X Video Downloader" />
+  <meta property="og:description" content="Archive Instagram, Meta Threads, YouTube &amp; Twitter/X videos, Shorts, reels, tweets, playlists, stories, and highlights locally via CLI, web UI, or browser extension." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ynk.nsisong.com" />
   <link rel="canonical" href="https://ynk.nsisong.com" />
@@ -73,11 +73,11 @@
         <div class="hero-narrow">
           <div class="eyebrow">
             <span class="dot" aria-hidden="true"></span>
-            <span>Instagram, Meta Threads &amp; YouTube · CLI, Web UI &amp; Extensions</span>
+            <span>Instagram, Threads, YouTube &amp; X · CLI, Web UI &amp; Extensions</span>
           </div>
-          <h1>Archive Instagram, Threads &amp; YouTube videos, locally.</h1>
+          <h1>Archive Instagram, Threads, YouTube &amp; X videos, locally.</h1>
           <p class="lead">
-            Give <code>ynk</code> an Instagram, Meta Threads, or YouTube URL, channel, playlist, or username. It downloads only videos (or MP3 audio) with SQLite deduplication, atomic writes, and a local web interface.
+            Give <code>ynk</code> an Instagram, Meta Threads, YouTube, or Twitter/X URL, channel, playlist, or username. It downloads only videos (or MP3 audio) with SQLite deduplication, atomic writes, and a local web interface.
           </p>
           <div class="hero-actions">
             <a href="/app/" class="btn btn-primary">Try Web App</a>
@@ -129,23 +129,22 @@
 
           <div class="window-body">
             <div id="stage-cli" class="stage-terminal">
-              <div><span class="term-prompt">$</span>ynk get natgeo https://www.threads.com/@zuck https://youtu.be/dQw4w9WgXcQ</div>
-              <div class="term-dim">Scanning Instagram @natgeo, Threads @zuck &amp; YouTube, skipping photos...</div>
-              <div>C8abcDEF123.mp4  <span class="term-ok">━━━━━━━━━━━━</span> 100%  12.4 MB  4.8 MB/s</div>
+              <div><span class="term-prompt">$</span>ynk get natgeo https://youtu.be/dQw4w9WgXcQ https://x.com/user/status/1234567890</div>
+              <div class="term-dim">Scanning Instagram @natgeo, YouTube &amp; Twitter/X, skipping photos...</div>
               <div>dQw4w9WgXcQ.mp4  <span class="term-ok">━━━━━━━━━━━━</span> 100%  18.2 MB  6.4 MB/s</div>
+              <div>1234567890.mp4   <span class="term-ok">━━━━━━━━━━━━</span> 100%   5.4 MB  5.2 MB/s</div>
               <div class="term-dim">Found: 5 · Downloaded: 4 · Skipped: 1 · Failed: 0 · 44.1 MB</div>
             </div>
 
             <div id="stage-web" class="stage-web-grid hidden">
               <div class="stage-pane">
                 <div class="stage-pane-label">Composer · http://127.0.0.1:8765</div>
-                <div class="stage-input-box">https://www.youtube.com/watch?v=dQw4w9WgXcQ<br />https://www.threads.com/@zuck/post/Dgps-VkkfXs</div>
+                <div class="stage-input-box">https://www.youtube.com/watch?v=dQw4w9WgXcQ<br />https://x.com/user/status/1234567890123456789</div>
                 <div class="stage-chips">
-                  <span class="stage-chip is-on">Posts</span>
-                  <span class="stage-chip is-on">Reels</span>
+                  <span class="stage-chip is-on">Instagram</span>
                   <span class="stage-chip is-on">Threads</span>
                   <span class="stage-chip is-on">YouTube</span>
-                  <span class="stage-chip">Stories</span>
+                  <span class="stage-chip is-on">Twitter / X</span>
                 </div>
               </div>
               <div class="stage-pane">
@@ -163,12 +162,12 @@
                 </div>
                 <div class="stage-job">
                   <div class="stage-job-head">
-                    <span class="mono">threads/Dgps-VkkfXs</span>
+                    <span class="mono">twitter/1234567890123456789</span>
                     <span class="badge badge-ok">completed</span>
                   </div>
                   <div class="stage-stats">
                     <span>Found 1 · Downloaded 1</span>
-                    <span>8.7 MB</span>
+                    <span>5.4 MB</span>
                   </div>
                 </div>
               </div>
@@ -328,7 +327,7 @@
           <a href="/sources/" class="doorway">
             <div>
               <h2>Sources &amp; Media</h2>
-              <p>Instagram Reels &amp; Stories, Meta Threads videos &amp; carousels, and YouTube videos, Shorts, playlists &amp; channels.</p>
+              <p>Instagram Reels &amp; Stories, Meta Threads videos, YouTube videos/Shorts/playlists, and Twitter/X tweet &amp; timeline videos.</p>
             </div>
             <span class="doorway-link">Read Sources →</span>
           </a>
