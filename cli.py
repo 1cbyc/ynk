@@ -31,6 +31,7 @@ from ynk.config import (
     get_db_path,
     get_session_file,
     get_threads_session_file,
+    get_twitter_session_file,
     get_youtube_session_file,
     load_settings,
     save_settings,
@@ -50,6 +51,7 @@ from ynk.core.browser_session import (
     BrowserSessionError,
     extract_instagram_cookies,
     extract_threads_cookies,
+    extract_twitter_cookies,
     extract_youtube_cookies,
 )
 from ynk.core.downloader import DownloadEngine, RunSummary
@@ -59,10 +61,11 @@ from ynk.core.ratelimit import RateLimiter
 from ynk.core.resolver import ResolveError, resolve_many
 from ynk.core.threads_adapter import ThreadsAdapter
 from ynk.core.youtube_adapter import YouTubeAdapter
+from ynk.core.twitter_adapter import TwitterAdapter
 
 app = typer.Typer(
     name="ynk",
-    help="Local Instagram, Meta Threads & YouTube video downloader (CLI + local web UI).",
+    help="Local Instagram, Meta Threads, YouTube & Twitter/X video downloader (CLI + local web UI).",
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="View or update ynk settings.")
@@ -101,6 +104,16 @@ def _load_youtube_adapter(settings: Settings) -> YouTubeAdapter:
     return adapter
 
 
+def _load_twitter_adapter(settings: Settings) -> TwitterAdapter:
+    adapter = TwitterAdapter()
+    if settings.active_twitter_session_user:
+        session_file = get_twitter_session_file(settings.active_twitter_session_user)
+        if session_file.exists():
+            with contextlib.suppress(AdapterError):
+                adapter.load_session(settings.active_twitter_session_user, session_file)
+    return adapter
+
+
 def _parse_date(raw: str | None) -> date | None:
     if raw is None:
         return None
@@ -126,6 +139,7 @@ def _run_download(targets: list[Target], options: DownloadOptions, raw_input: st
     adapter = _load_adapter(settings)
     threads_adapter = _load_threads_adapter(settings)
     youtube_adapter = _load_youtube_adapter(settings)
+    twitter_adapter = _load_twitter_adapter(settings)
     archive = Archive(get_db_path())
     bus = EventBus()
     limiter = RateLimiter(settings.request_delay_min, settings.request_delay_max)
@@ -135,6 +149,7 @@ def _run_download(targets: list[Target], options: DownloadOptions, raw_input: st
         settings,
         threads_adapter=threads_adapter,
         youtube_adapter=youtube_adapter,
+        twitter_adapter=twitter_adapter,
         event_bus=bus,
         rate_limiter=limiter,
     )
@@ -401,11 +416,13 @@ def login(
         ),
     ] = None,
 ) -> None:
-    """Log in to Instagram, Meta Threads, or YouTube via browser cookies or password (0600)."""
+    """Log in to Instagram, Meta Threads, YouTube, or Twitter/X via browser cookies or password (0600)."""
     settings = load_settings()
     target_platform = platform.strip().lower()
-    if target_platform not in {"instagram", "threads", "youtube"}:
-        console.print("[red]Invalid platform.[/red] Choose 'instagram', 'threads', or 'youtube'.")
+    if target_platform not in {"instagram", "threads", "youtube", "twitter"}:
+        console.print(
+            "[red]Invalid platform.[/red] Choose 'instagram', 'threads', 'youtube', or 'twitter'."
+        )
         raise typer.Exit(code=2)
 
     clean_hint = username.strip().lstrip("@").lower() if username else None
@@ -472,6 +489,39 @@ def login(
         session_file = get_threads_session_file(resolved_user)
         console.print(
             f"[green]Logged in to Threads as @{resolved_user}[/green] via {source}. "
+            f"Session saved to {session_file}"
+        )
+        return
+
+    if target_platform == "twitter":
+        if from_browser is None and cookies is None:
+            console.print(
+                "[red]Twitter/X login uses browser cookies.[/red] "
+                "Run `ynk login --platform twitter --from-browser auto` or `--cookies <file>`."
+            )
+            raise typer.Exit(code=2)
+        tw_adapter = TwitterAdapter()
+        try:
+            source, extracted = extract_twitter_cookies(
+                from_browser or "auto",
+                cookie_file=cookies,
+            )
+            resolved_user = tw_adapter.import_cookies(extracted, username=clean_hint)
+        except (
+            BrowserSessionError,
+            LoginRequiredError,
+            RateLimitError,
+            PrivateProfileError,
+            AdapterError,
+        ) as exc:
+            console.print(f"[red]Twitter session import failed:[/red] {exc}")
+            raise typer.Exit(code=3) from exc
+
+        settings.active_twitter_session_user = resolved_user
+        save_settings(settings)
+        session_file = get_twitter_session_file(resolved_user)
+        console.print(
+            f"[green]Logged in to Twitter/X as @{resolved_user}[/green] via {source}. "
             f"Session saved to {session_file}"
         )
         return
@@ -550,9 +600,10 @@ def logout(
     """Log out and delete the stored session file."""
     settings = load_settings()
     target_platform = platform.strip().lower()
-    if target_platform not in {"instagram", "threads", "youtube", "all"}:
+    if target_platform not in {"instagram", "threads", "youtube", "twitter", "all"}:
         console.print(
-            "[red]Invalid platform.[/red] Choose 'instagram', 'threads', 'youtube', or 'all'."
+            "[red]Invalid platform.[/red] "
+            "Choose 'instagram', 'threads', 'youtube', 'twitter', or 'all'."
         )
         raise typer.Exit(code=2)
 
@@ -575,6 +626,12 @@ def logout(
         y_adapter.logout(y_session_file)
         settings.active_youtube_session_user = None
         removed = True
+    if target_platform in {"twitter", "all"} and settings.active_twitter_session_user:
+        tw_session_file = get_twitter_session_file(settings.active_twitter_session_user)
+        tw_adapter = TwitterAdapter()
+        tw_adapter.logout(tw_session_file)
+        settings.active_twitter_session_user = None
+        removed = True
 
     if not removed:
         console.print("Not logged in.")
@@ -591,6 +648,7 @@ def whoami() -> None:
         not settings.active_session_user
         and not settings.active_threads_session_user
         and not settings.active_youtube_session_user
+        and not settings.active_twitter_session_user
     ):
         console.print("Not logged in (anonymous mode).")
         return
@@ -625,6 +683,17 @@ def whoami() -> None:
         console.print(
             f"YouTube: logged in as [bold]@{settings.active_youtube_session_user}[/bold]"
         )
+    if settings.active_twitter_session_user:
+        tw_session_file = get_twitter_session_file(settings.active_twitter_session_user)
+        if not tw_session_file.exists():
+            console.print(
+                f"Twitter session for @{settings.active_twitter_session_user} is missing. "
+                "Run `ynk login --platform twitter --from-browser auto`."
+            )
+            raise typer.Exit(code=3)
+        console.print(
+            f"Twitter/X: logged in as [bold]@{settings.active_twitter_session_user}[/bold]"
+        )
 
 
 @app.command()
@@ -642,6 +711,8 @@ def sync() -> None:
             return "threads"
         if raw_plat == "youtube":
             return "youtube"
+        if raw_plat == "twitter":
+            return "twitter"
         return "instagram"
 
     targets = [
@@ -649,7 +720,7 @@ def sync() -> None:
         for platform, username in profile_targets
     ]
     raw_names = [
-        f"{platform}:@{username}" if platform in {"threads", "youtube"} else username
+        f"{platform}:@{username}" if platform in {"threads", "youtube", "twitter"} else username
         for platform, username in profile_targets
     ]
     code = _run_download(targets, DownloadOptions(), " ".join(raw_names))

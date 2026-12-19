@@ -1,4 +1,4 @@
-"""Instagram, Meta Threads, and YouTube input resolver for ynk. Built by github.com/1cbyc."""
+"""Instagram, Meta Threads, YouTube, and Twitter/X input resolver for ynk. Built by github.com/1cbyc."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlparse
 from ynk.core.models import Target
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
+_TWITTER_HANDLE_RE = re.compile(r"^[A-Za-z0-9_]{1,50}$")
+_TWEET_ID_RE = re.compile(r"^\d{10,20}$")
 _YOUTUBE_HANDLE_RE = re.compile(r"^[A-Za-z0-9._-]{2,64}$")
 _YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _YOUTUBE_PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
@@ -61,6 +63,29 @@ _THREADS_RESERVED_PATHS = {
     "saved",
     "intent",
 }
+_TWITTER_RESERVED_PATHS = {
+    "login",
+    "logout",
+    "signup",
+    "search",
+    "explore",
+    "notifications",
+    "messages",
+    "settings",
+    "home",
+    "about",
+    "privacy",
+    "tos",
+    "i",
+    "intent",
+    "help",
+    "who_to_follow",
+    "lists",
+    "moments",
+    "communities",
+    "hashtag",
+    "share",
+}
 _INSTAGRAM_HOSTS = {
     "instagram.com",
     "www.instagram.com",
@@ -84,6 +109,13 @@ _YOUTUBE_HOSTS = {
     "youtu.be",
     "www.youtu.be",
 }
+_TWITTER_HOSTS = {
+    "twitter.com",
+    "www.twitter.com",
+    "mobile.twitter.com",
+    "x.com",
+    "www.x.com",
+}
 _SCHEMELESS_PREFIXES = (
     "instagram.com/",
     "www.instagram.com/",
@@ -102,6 +134,11 @@ _SCHEMELESS_PREFIXES = (
     "music.youtube.com/",
     "youtu.be/",
     "www.youtu.be/",
+    "twitter.com/",
+    "www.twitter.com/",
+    "mobile.twitter.com/",
+    "x.com/",
+    "www.x.com/",
 )
 
 
@@ -121,6 +158,9 @@ def resolve_one(raw: str) -> Target:
         return _resolve_youtube_shorthand(text[len("youtube:") :], raw)
     if lower.startswith("yt:"):
         return _resolve_youtube_shorthand(text[len("yt:") :], raw)
+    if lower.startswith("twitter:") or lower.startswith("x:"):
+        prefix = "twitter:" if lower.startswith("twitter:") else "x:"
+        return _resolve_twitter_shorthand(text[len(prefix) :], raw)
 
     if "://" in text or lower.startswith(_SCHEMELESS_PREFIXES):
         return _resolve_url(text)
@@ -198,7 +238,9 @@ def _resolve_url(raw: str) -> Target:
         return _resolve_threads_path(parsed.path, raw)
     if host in _YOUTUBE_HOSTS:
         return _resolve_youtube_url_parts(host, parsed.path, parsed.query, raw)
-    raise ResolveError(f"Not an Instagram, Threads, or YouTube URL: {raw!r}")
+    if host in _TWITTER_HOSTS:
+        return _resolve_twitter_path(parsed.path, raw)
+    raise ResolveError(f"Not an Instagram, Threads, YouTube, or Twitter URL: {raw!r}")
 
 
 def _resolve_youtube_url_parts(host: str, path: str, query: str, raw: str) -> Target:
@@ -323,3 +365,54 @@ def _is_valid_username(username: str) -> bool:
     if not _USERNAME_RE.match(username):
         return False
     return not (username.startswith(".") or username.endswith(".") or ".." in username)
+
+
+def _resolve_twitter_shorthand(body: str, raw: str) -> Target:
+    cleaned = body.strip()
+    if not cleaned:
+        raise ResolveError(f"Empty Twitter target: {raw!r}")
+    if cleaned.startswith("/") or "/" in cleaned:
+        return _resolve_twitter_path(cleaned, raw)
+    # bare tweet ID
+    if _TWEET_ID_RE.match(cleaned):
+        return Target(kind="post", value=cleaned, platform="twitter")
+    handle = cleaned.lstrip("@")
+    if not _TWITTER_HANDLE_RE.match(handle) or handle.lower() in _TWITTER_RESERVED_PATHS:
+        raise ResolveError(f"Invalid Twitter username: {raw!r}")
+    return Target(kind="profile", value=handle.lower(), platform="twitter")
+
+
+def _resolve_twitter_path(path: str, raw: str) -> Target:
+    segments = [seg for seg in path.split("/") if seg]
+    if not segments:
+        raise ResolveError(f"Twitter URL has no profile or tweet path: {raw!r}")
+
+    first = segments[0].lower()
+
+    # /i/web/status/<id>  or  /i/status/<id>
+    if first == "i" and len(segments) >= 3 and segments[-2].lower() == "status":
+        tweet_id = segments[-1]
+        if not _TWEET_ID_RE.match(tweet_id):
+            raise ResolveError(f"Invalid Twitter tweet ID in URL: {raw!r}")
+        return Target(kind="post", value=tweet_id, platform="twitter")
+
+    # /<handle>/status/<id>
+    if len(segments) >= 3 and segments[1].lower() == "status":
+        handle = segments[0].lstrip("@")
+        tweet_id = segments[2]
+        if not _TWITTER_HANDLE_RE.match(handle) or not _TWEET_ID_RE.match(tweet_id):
+            raise ResolveError(f"Invalid Twitter tweet URL: {raw!r}")
+        return Target(
+            kind="post",
+            value=tweet_id,
+            platform="twitter",
+            username=handle.lower(),
+        )
+
+    if first in _TWITTER_RESERVED_PATHS:
+        raise ResolveError(f"Unsupported Twitter path: {raw!r}")
+
+    handle = segments[0].lstrip("@")
+    if not _TWITTER_HANDLE_RE.match(handle) or handle.lower() in _TWITTER_RESERVED_PATHS:
+        raise ResolveError(f"Invalid Twitter username in path: {raw!r}")
+    return Target(kind="profile", value=handle.lower(), platform="twitter")
