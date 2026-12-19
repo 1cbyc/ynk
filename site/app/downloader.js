@@ -129,7 +129,9 @@
                 ? `https://www.threads.com/t/${encodeURIComponent(item.shortcode)}`
                 : item.platform === "youtube"
                   ? `https://www.youtube.com/watch?v=${encodeURIComponent(item.shortcode)}`
-                  : `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`);
+                  : item.platform === "twitter"
+                    ? `https://x.com/i/web/status/${encodeURIComponent(item.shortcode)}`
+                    : `https://www.instagram.com/p/${encodeURIComponent(item.shortcode)}/`);
             return `<div class="app-item-row">
               <div class="app-item-info">
                 <span class="mono">${escapeHtml(item.shortcode)}${item.slide ? `#${item.slide}` : ""}</span>
@@ -294,7 +296,7 @@
   previewBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
-      showError("Paste a public Instagram, Meta Threads, or YouTube URL or username.");
+      showError("Paste a public Instagram, Meta Threads, YouTube, or Twitter/X URL or username.");
       return;
     }
     showError("");
@@ -342,7 +344,7 @@
   downloadBtn?.addEventListener("click", async () => {
     const inputs = inputsBox.value.trim();
     if (!inputs) {
-      showError("Paste a public Instagram, Meta Threads, or YouTube URL or username.");
+      showError("Paste a public Instagram, Meta Threads, YouTube, or Twitter/X URL or username.");
       return;
     }
     await startHostedDownload(inputs, null, downloadBtn);
